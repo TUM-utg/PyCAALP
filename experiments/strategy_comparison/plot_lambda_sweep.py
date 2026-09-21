@@ -640,7 +640,7 @@ def plot_min_k(rows, res_dir, instance, num_phases, lambdas):
         ax.set_title(f"gap ≤ {thr:g}%", fontname="Liberation Serif", fontsize=11)
         ax.grid(True, linewidth=0.3, color="gray", alpha=0.4)
     axes[0, 0].set_ylabel(
-        "subgraph size to stay within target [% of edges]",
+        "Subgraph size to stay within target [% of edges]",
         fontname="Liberation Serif",
         fontsize=11,
     )
