@@ -677,7 +677,8 @@ def plot_k_vs_subgraph(rows, res_dir, instance, num_phases):
     % of the graph it covers (the same k is a different % on each assembly).
     """
     cols = set_cols()
-    fig, ax = plt.subplots(figsize=(6.5, 4.0), layout="constrained")
+    # fig, ax = plt.subplots(figsize=(6.5, 4.0), layout="constrained")
+    fig, ax = plt.subplots()  # figsize=(6.5, 4.0), layout="constrained")
     for weight_attr, label, ci, marker in WEIGHT_STYLE:
         acc = {}
         for r in rows:
@@ -731,7 +732,7 @@ def plot_k_vs_subgraph(rows, res_dir, instance, num_phases):
     ax.grid(True, linewidth=0.3, color="gray", alpha=0.4)
     ax.legend(title="Path weighting")
     fname = os.path.join(res_dir, f"k_vs_subgraph_{instance}_P{num_phases}.{FORMAT}")
-    fig.savefig(fname, format=FORMAT, dpi=1200, bbox_inches="tight")
+    fig.savefig(fname, format=FORMAT, dpi=1200)  # , bbox_inches="tight")
     print(f"Saved {fname}")
     plt.close(fig)
 
