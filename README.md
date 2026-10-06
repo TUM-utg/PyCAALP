@@ -3,6 +3,7 @@
 [![CI](https://github.com/TUM-utg/PyCAALP/actions/workflows/python-package-conda.yml/badge.svg)](https://github.com/TUM-utg/PyCAALP/actions/workflows/python-package-conda.yml)
 [![codecov](https://codecov.io/gh/TUM-utg/PyCAALP/branch/research%2Fwgp-2026/graph/badge.svg)](https://codecov.io/gh/TUM-utg/PyCAALP/branch/research%2Fwgp-2026)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![DOI](https://img.shields.io/badge/DOI-10.1016%2Fj.jmsy.2026.09.019-blue)](https://doi.org/10.1016/j.jmsy.2026.09.019)
 
 A Unified Framework for Automated Assembly Sequence and Production Line Planning using Graph-based Optimization
 
