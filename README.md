@@ -94,15 +94,17 @@ result, best_path = optimize(
 
 ## Citation
 
-```bash
-@misc{hartmann2025unifiedframeworkautomatedassembly,
-      title={A Unified Framework for Automated Assembly Sequence and Production Line Planning using Graph-based Optimization}, 
-      author={Christoph Hartmann and Marios Demetriades and Kevin Prüfer and Zichen Zhang and Klaus Spindler and Stefan Weltge},
-      year={2025},
-      eprint={2512.13219},
-      archivePrefix={arXiv},
-      primaryClass={cs.RO},
-      url={https://arxiv.org/abs/2512.13219}, 
+```bibtex
+@article{hartmann2026pycaalp,
+  title   = {A unified framework for automated assembly sequence and production line planning using graph-based optimization},
+  author  = {Hartmann, Christoph and Demetriades, Marios and Pr{\"u}fer, Kevin and Zhang, Zichen and Spindler, Klaus and Weltge, Stefan},
+  journal = {Journal of Manufacturing Systems},
+  volume  = {89},
+  pages   = {540--553},
+  year    = {2026},
+  issn    = {0278-6125},
+  doi     = {10.1016/j.jmsy.2026.09.019},
+  url     = {https://www.sciencedirect.com/science/article/pii/S027861252600258X}
 }
 ```
 
