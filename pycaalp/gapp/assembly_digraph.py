@@ -20,6 +20,7 @@ from pycaalp.gapp.freedom_matrices import (
     assign_fm_cs_to_main_graph,
     init_trafo_mats,
     complete_collision_check,
+    COLLISION_METHODS,
 )
 
 from pycaalp.gapp.paths import calculate_num_simple_paths
@@ -32,6 +33,32 @@ from pycaalp.gapp.filtering import (
 )
 
 from pycaalp.gapp.paths import calculate_sum_of_sh_path_weights
+
+
+def remove_unreachable_states(digraph: nx.DiGraph) -> nx.DiGraph:
+    """Remove the states that cannot be reached from the empty start "0_1".
+
+    The digraph is built from the finished assembly backwards, and states without
+    an edge towards it are dropped on the way. With the collision check, a state
+    can still have no edge into it from the start (every way of adding its last
+    part collides). No assembly sequence passes through such a state, so it and
+    its edges are removed. Without the collision check there are none.
+    """
+    if "0_1" not in digraph:
+        raise ValueError(
+            "No feasible assembly sequence: the collision check rejects every"
+            " first joint."
+        )
+    reachable = nx.descendants(digraph, "0_1") | {"0_1"}
+    unreachable = [node for node in digraph if node not in reachable]
+    if unreachable:
+        num_edges = digraph.number_of_edges()
+        digraph.remove_nodes_from(unreachable)
+        logger.debug(
+            f"Removed {len(unreachable)} unreachable states and"
+            f" {num_edges - digraph.number_of_edges()} edges"
+        )
+    return digraph
 
 
 class AssemblyDigraph:
@@ -57,6 +84,7 @@ class AssemblyDigraph:
         num_par_ass=1,
         num_phases: int = 3,
         lambda_balance: float = 0.5,
+        collision_method: str = "directions",
     ):
         """Create an nx graph from a file or from a given graph, otherwise graph is None.
 
@@ -73,6 +101,17 @@ class AssemblyDigraph:
             pkl_save_format: Format of the pkl file: "dict" or "class".
             log_format: Logger format: "SET_OUT"(already set before the class creation),
                 or loguru "INFO", "DEBUG".
+            num_par_ass: Number of subassemblies allowed at the same time
+                (with one_assembly_policy). NOTE: only 1 and 2 work: the check
+                allows 0, 1 or exactly num_par_ass subassemblies, so with 3 or
+                more the states that join two of them are missing and the digraph
+                construction fails (KeyError). Allowing every count up to
+                num_par_ass would fix it.
+            collision_method: DFM collision check, "directions" (default: a
+                common free direction at all joints of the new part; needs a
+                DFM file with free directions, such as
+                data/assembly_2/assembly_2_dfm_v2.json), "jms" (the check of
+                the JMS paper results) or "notes". Used only with dfm_file.
         """
         if file_name is not None:
             if not isinstance(file_name, str):
@@ -106,12 +145,19 @@ class AssemblyDigraph:
         self.w_bal = w_bal
         self.reduction_percentage = reduction_percentage
         self.freedom_matrices = False
+        self.dfm_file = dfm_file
         self.pkl_save_format = pkl_save_format
         self.sum_of_sh_path_weights = None
         self.one_assembly_policy = one_assembly_policy
         self.num_par_ass = num_par_ass
         self.num_phases = num_phases
         self.lambda_balance = lambda_balance
+        if collision_method not in COLLISION_METHODS:
+            raise ValueError(
+                f"collision_method must be one of {COLLISION_METHODS}, "
+                f"got {collision_method!r}"
+            )
+        self.collision_method = collision_method
 
         assert all(
             w >= 0.0 for w in [self.w_tech, self.w_hand, self.w_tol, self.w_mass]
@@ -134,6 +180,16 @@ class AssemblyDigraph:
 
             self.freedom_matrices = True
             self.init_dfm_trafo_from_json(dfm_file)
+            if collision_method == "directions" and any(
+                "free_dirs" not in attr for _, _, attr in self.graph.edges.data()
+            ):
+                raise ValueError(
+                    f"collision_method='directions' needs free directions in the DFM"
+                    f" file, which {dfm_file} does not have. Create them with"
+                    " pycaalp.freedom_matrices_stl_based.regenerate_dfm_json,"
+                    " or pass collision_method='jms' for the check of the JMS"
+                    " paper."
+                )
 
         # Set logging mode
         if log_format is None:  # Defaults to INFO
@@ -209,14 +265,11 @@ class AssemblyDigraph:
         total_num_layers = self.graph.number_of_edges()
         digraph = nx.DiGraph()
 
-        # Backward DP state for time_balanced_weight computation.
-        # t_remaining[v] = sum of operation times from v to the sink (path-independent,
-        # since each node encodes the exact set of remaining joints).
+        # Every node stores its state, the joints already assembled, in the node
+        # attribute "joints"; the time done at a node is the sum of their times.
         time_weights = nx.get_edge_attributes(self.graph, "time")
         T_total = sum(time_weights.values()) if time_weights else 0.0
         phase_width = T_total / self.num_phases if T_total > 0 else 1.0
-        sink_node = f"{total_num_layers}_1"
-        t_total_assembly = {sink_node: T_total}
         # Add node layer if needed (it is already included on the node name)
         # digraph.add_node(f"{total_num_layers}_1", layer=total_num_layers)
 
@@ -238,6 +291,8 @@ class AssemblyDigraph:
                 ):
                     disassembly_states[layer].append(list(temp_graph.edges()))
                     curr_edge_index += 1
+                    from_joints = frozenset(temp_graph.edges())
+                    t_done_from = sum(time_weights.get(e, 0.0) for e in from_joints)
 
                     # Add connections to the previous layer of the assembly digraph
                     # NOTE: from -> temp_graph, to -> prev_graph(i.e., prev_edges)
@@ -267,7 +322,11 @@ class AssemblyDigraph:
                                         else new_edge[0]
                                     )
                                     if complete_collision_check(
-                                        self.graph, temp_graph, new_edge, new_part
+                                        self.graph,
+                                        temp_graph,
+                                        new_edge,
+                                        new_part,
+                                        method=self.collision_method,
                                     ):
                                         continue
 
@@ -299,13 +358,7 @@ class AssemblyDigraph:
                             #     1 / (connected_subgraphs**10 + 1) if layer > 2 else 0
                             # )
 
-                            op_time = time_weights.get(new_edge, 0.0)
-                            # Save subassembly times / per digraph nodes
-                            t_tot_asmb = t_total_assembly.get(to_name, 0.0)
-                            t_total_assembly.setdefault(from_name, t_tot_asmb - op_time)
-
-                            t_done_from = t_total_assembly[from_name]
-                            t_done_to = t_total_assembly[to_name]
+                            t_done_to = t_done_from + time_weights.get(new_edge, 0.0)
 
                             phase_before = min(
                                 int(t_done_from / phase_width), self.num_phases - 1
@@ -353,6 +406,10 @@ class AssemblyDigraph:
                                 # w_conn_subgraphs=w_conn_subgraphs,
                                 time_balanced_weight=time_balanced_weight,
                             )
+                            digraph.nodes[from_name]["joints"] = from_joints
+                            if "joints" not in digraph.nodes[to_name]:
+                                # Only the finished assembly is never a "from" node
+                                digraph.nodes[to_name]["joints"] = frozenset(prev_edges)
 
                 temp_graph.add_edges_from(edges_to_remove)
 
@@ -380,8 +437,8 @@ class AssemblyDigraph:
                     f"Deleted nodes: {num_deleted_nodes} out of {len(disassembly_states[layer])}"
                 )
 
-        self.assembly_digraph = digraph
-        return digraph
+        self.assembly_digraph = remove_unreachable_states(digraph)
+        return self.assembly_digraph
 
     def compute_assembly_digraph_complete(self) -> nx.DiGraph:
         """Computes the assembly digraph of the given graph.

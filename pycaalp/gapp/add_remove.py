@@ -143,7 +143,13 @@ def add_edge_with_attributes(
         # Check node addition first
         if not (from_graph.edges(new_edge[0]) and from_graph.edges(new_edge[1])):
             new_part = new_edge[1] if from_graph.edges(new_edge[0]) else new_edge[0]
-            if complete_collision_check(main_graph, from_graph, new_edge, new_part):
+            if complete_collision_check(
+                main_graph,
+                from_graph,
+                new_edge,
+                new_part,
+                method=attributes_dict.get("collision_method", "directions"),
+            ):
                 return
 
     #  Add the edge to the digraph if no collision is detected

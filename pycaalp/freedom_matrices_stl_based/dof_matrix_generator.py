@@ -26,18 +26,31 @@ class DOFMatrixGenerator:
 
         self.volume_precision = 0.1
 
-    def detect_collision(self, moved_model1, model2_collision_object):
+        # How an FCL contact is confirmed as a real overlap:
+        # "penetration": FCL's penetration depth (default, no mesh boolean needed)
+        # "volume": MeshLib intersection volume (the method used for assembly_2_dfm.json)
+        self.overlap_measure = "penetration"
+        # A contact counts as overlap only if it is deeper than the overlap the two
+        # parts already have in their assembled position plus this tolerance (mm).
+        # Some CAD parts overlap slightly when assembled (up to 0.12 mm in Assembly 2),
+        # and sliding along that contact must stay free.
+        self.penetration_tolerance = 0.05
+        # Penetration depth of the current pair in its assembled position,
+        # set by construct_dof_matrix.
+        self.assembled_penetration = 0.0
+
+    def detect_collision(
+        self, moved_model1, model2_collision_object, enable_contact=False
+    ):
         """Detects collisions using the FCL library.
 
         :param moved_model1: The model1.
         :param model2_collision_object: The model2.
-        :return: Whether the two models have collisions.
+        :param enable_contact: Whether FCL should also return the contacts and
+            their penetration depths.
+        :return: The FCL collision result; ``is_collision`` tells whether the
+            two models touch or overlap.
         """
-        # moved_model1_trimesh = trimesh.Trimesh(
-        #     moved_model1.points,
-        #     moved_model1.faces.reshape((moved_model1.n_faces, 4))[:, 1:],
-        # )
-        # NOTE: changed for compatibility
         moved_model1_trimesh = trimesh.Trimesh(
             vertices=moved_model1.points,
             faces=moved_model1.faces.reshape((moved_model1.n_cells, 4))[:, 1:],
@@ -49,51 +62,98 @@ class DOFMatrixGenerator:
             moved_model1_bvh, fcl.Transform()
         )
 
-        collision_request = fcl.CollisionRequest()
+        if enable_contact:
+            # Ask for all contacts, so the deepest one is not missed.
+            collision_request = fcl.CollisionRequest(
+                num_max_contacts=len(moved_model1_trimesh.faces), enable_contact=True
+            )
+        else:
+            collision_request = fcl.CollisionRequest()
         collision_result = fcl.CollisionResult()
 
-        collision_information = fcl.collide(
+        fcl.collide(
             moved_model1_collision_object,
             model2_collision_object,
             collision_request,
             collision_result,
         )
 
-        return collision_result.is_collision
+        return collision_result
+
+    def max_penetration_depth(self, collision_result):
+        """Returns the deepest penetration among the FCL contacts (0 if none)."""
+        return max(
+            (contact.penetration_depth for contact in collision_result.contacts),
+            default=0.0,
+        )
+
+    def intersection_volume(self, moved_model1, model2_dup):
+        """Returns the MeshLib intersection volume of the two models.
+
+        A failed boolean returns ``None`` instead of a volume: MeshLib then gives
+        an empty mesh, whose volume 0 would wrongly mean "no overlap".
+        """
+        model1 = mrmeshnumpy.meshFromFacesVerts(
+            moved_model1.faces.reshape((-1, 4))[:, 1:4], moved_model1.points
+        )
+        model2 = mrmeshnumpy.meshFromFacesVerts(
+            model2_dup.faces.reshape((-1, 4))[:, 1:4], model2_dup.points
+        )
+        result = mm.boolean(model1, model2, mm.BooleanOperation.Intersection)
+        if not result.valid():
+            return None
+        return result.mesh.volume()
 
     def construct_dof_matrix_element(
         self, moved_model1, model2_collision_object, model2_dup
     ):
         """Constructs an entry in the DoF matrix.
 
+        FCL first checks whether the models touch at all. If they do, the
+        contact is confirmed as an overlap either by FCL's penetration depth
+        (``overlap_measure = "penetration"``) or by the MeshLib intersection
+        volume (``overlap_measure = "volume"``). Touching alone is allowed.
+
         :param moved_model1: The model1.
         :param model2_collision_object: The model2 (in FCL data structure).
         :param model2_dup: The model2.
-        :return: The value of the entry in the DoF matrix.
+        :return: The value of the entry in the DoF matrix (1 free, 0 blocked).
         """
-        if self.detect_collision(moved_model1, model2_collision_object) is False:
-            # If FCL result is False, then the predicted value is 1
+        use_penetration = self.overlap_measure == "penetration"
+        if not use_penetration and self.overlap_measure != "volume":
+            raise ValueError(
+                f"Unknown overlap_measure {self.overlap_measure!r}; "
+                "use 'penetration' or 'volume'."
+            )
+
+        collision_result = self.detect_collision(
+            moved_model1, model2_collision_object, enable_contact=use_penetration
+        )
+        if not collision_result.is_collision:
+            # If FCL finds no contact, then the predicted value is 1
             print("have no intersection.")
             return 1
-        else:
-            # Perform more detailed detection using MeshLib by computing the intersection volumes
-            model1 = mrmeshnumpy.meshFromFacesVerts(
-                moved_model1.faces.reshape((-1, 4))[:, 1:4], moved_model1.points
-            )
-            model2 = mrmeshnumpy.meshFromFacesVerts(
-                model2_dup.faces.reshape((-1, 4))[:, 1:4], model2_dup.points
-            )
-            intersection_volume = mm.boolean(
-                model1, model2, mm.BooleanOperation.Intersection
-            ).mesh.volume()
-            if intersection_volume > self.volume_precision:
-                # If the intersection volume > pre-defined volume precision, then the predicted entry value is 0.
-                print(f"have intersection. intersection volume: {intersection_volume}.")
+
+        if use_penetration:
+            depth = self.max_penetration_depth(collision_result)
+            if depth > self.assembled_penetration + self.penetration_tolerance:
+                print(f"have intersection. penetration depth: {depth}.")
                 return 0
-            else:
-                # Otherwise, it is 1.
-                print("have no intersection.")
-                return 1
+            print(f"have no intersection. penetration depth: {depth}.")
+            return 1
+
+        volume = self.intersection_volume(moved_model1, model2_dup)
+        if volume is None:
+            # The boolean failed after FCL found contact: count it as a collision.
+            print("have intersection. MeshLib boolean failed.")
+            return 0
+        if volume > self.volume_precision:
+            # If the intersection volume > pre-defined volume precision, then the predicted entry value is 0.
+            print(f"have intersection. intersection volume: {volume}.")
+            return 0
+        # Otherwise, it is 1.
+        print("have no intersection.")
+        return 1
 
     def get_translational_values(self, model, joint_coordinate):
         """Gets the translational values based on the model.
@@ -193,6 +253,14 @@ class DOFMatrixGenerator:
         joint_coordinate = self.process_joint_coordinate(joint_coordinate)
 
         original_point = joint_coordinate[0, :]
+
+        # Overlap the parts already have before moving (see penetration_tolerance)
+        if self.overlap_measure == "penetration":
+            self.assembled_penetration = self.max_penetration_depth(
+                self.detect_collision(
+                    model1_dup, model2_collision_object, enable_contact=True
+                )
+            )
 
         indicators = ["x", "y", "z"]
 
@@ -396,65 +464,3 @@ if __name__ == "__main__":
     pkl_dfm_name = "dfm_35_up.pkl"
     with open(pkl_dfm_name, "wb") as file:
         pickle.dump(dfm_dict, file)
-
-    # dof_matrix_generator = DOFMatrixGenerator()
-
-    # part_joint_information = []
-
-    # data_dir = "test_data"
-
-    # # Each row in part_joint.csv: joint_id, part1_id, part2_id
-    # with open(
-    #     data_dir + "/tabular_files/part_joint.csv", "r", encoding="utf-8"
-    # ) as file:
-    #     csv_reader = csv.reader(file)
-    #     for row in csv_reader:
-    #         if "Null" in row or "NULL" in row:
-    #             continue
-    #         part_joint_information.append(row)
-
-    # joint_coordinates = []
-
-    # # Each row in joint_coordinates.csv: joint_id, origin coordinates (x0, y0, z0), orientations of x, y, z
-    # with open(
-    #     data_dir + "/tabular_files/joint_coordinates.csv", "r", encoding="utf-8"
-    # ) as file:
-    #     csv_reader = csv.reader(file)
-    #     for row in csv_reader:
-    #         joint_coordinates.append(row)
-
-    # model1_path = f"test_data/stl_files/{part_joint_information[1][1]}.stl"
-    # model2_path = f"test_data/stl_files/{part_joint_information[1][2]}.stl"
-
-    # joint_coordinate = np.zeros((12,))
-
-    # for coordinate in joint_coordinates:
-    #     if coordinate[0] == part_joint_information[1][0]:
-    #         index = 0
-    #         while index < 12:
-    #             joint_coordinate[index] = float(coordinate[index + 1])
-    #             index += 1
-
-    # joint_coordinate is a 4 by 3 matrix, the first row is the origin coordinate
-    # the next three rows are the orientations of x, y, z
-    # joint_coordinate = joint_coordinate.reshape((4, 3))
-
-    # model1 = pv.read(model1_path)
-    # model2 = pv.read(model2_path)
-    # pl = pv.Plotter()
-    # pl.add_mesh(model1, color="b")
-    # pl.add_mesh(model2, color="g")
-    # x_point = joint_coordinate[0] + 30 * joint_coordinate[1]
-    # y_point = joint_coordinate[0] + 30 * joint_coordinate[2]
-    # z_point = joint_coordinate[0] + 30 * joint_coordinate[3]
-    # pl.add_points(joint_coordinate[0], color="y")
-    # pl.add_lines(np.array([joint_coordinate[0], x_point]), color="r")
-    # pl.add_lines(np.array([joint_coordinate[0], y_point]), color="g")
-    # pl.add_lines(np.array([joint_coordinate[0], z_point]), color="b")
-    # pl.show()
-
-    # print(
-    #     dof_matrix_generator.construct_dof_matrix(
-    #         model1_path, model2_path, joint_coordinate, "model2"
-    #     )
-    # )

@@ -121,6 +121,20 @@ def assign_fm_cs_to_main_graph(main_graph: nx.Graph, dfm_dict: dict) -> nx.Graph
         main_graph.edges[edge]["fm_partb"] = np.array(
             dfm_dict[curr_joint]["dfm"][p2]
         ).transpose()
+        # The same matrices keyed by part name, so that a lookup cannot
+        # depend on the order in which networkx returns the edge's parts
+        main_graph.edges[edge]["fm"] = {
+            p1: main_graph.edges[edge]["fm_parta"],
+            p2: main_graph.edges[edge]["fm_partb"],
+        }
+        # Free directions (indices into dfm_dict["directions"]), if the file has them
+        if "free_directions" in dfm_dict[curr_joint]:
+            n_dirs = len(dfm_dict["directions"])
+            main_graph.edges[edge]["free_dirs"] = {}
+            for part in (p1, p2):
+                free = np.zeros(n_dirs, dtype=bool)
+                free[dfm_dict[curr_joint]["free_directions"][part]] = True
+                main_graph.edges[edge]["free_dirs"][part] = free
         main_graph.edges[edge]["coord_sys"] = np.array(
             [
                 dfm_dict[curr_joint]["Origin"],
@@ -314,8 +328,140 @@ def make_collision_check(ref_dfm: np.ndarray, transf_dfm: np.ndarray) -> bool:
     ) and not compare_non_zero_elements_in_rows(ref_dfm[1], transf_dfm[:, 0])
 
 
+COLLISION_METHODS = ("directions", "jms", "notes")
+NOTES_ZERO_TOL = 1e-3
+
+
+def relative_transf_mat(from_trafo: Trafo, to_trafo: Trafo) -> np.ndarray:
+    """Transformation from the coordinates of one joint to those of another.
+
+    A vector given in the "from" joint's coordinates is mapped to world
+    coordinates by ``from.total_transf_mat`` and from there to the "to" joint's
+    coordinates by ``inv(to.total_transf_mat)``.
+
+    Args:
+        from_trafo: Trafo of the joint whose coordinates are converted (A1).
+        to_trafo: Trafo of the joint whose coordinates are used (A2).
+
+    Returns:
+        The 4x4 matrix inv(T_to) @ T_from.
+    """
+    return np.linalg.inv(to_trafo.total_transf_mat) @ from_trafo.total_transf_mat
+
+
+def transform_dfm_notes(
+    dfm: np.ndarray, transf_mat: np.ndarray, tol: float = NOTES_ZERO_TOL
+) -> np.ndarray:
+    """Convert the free translations of a DFM into other joint coordinates.
+
+    Follows the DFM transformation slide:
+    1. Each free translation direction (+e_k for a 1 in row T+, -e_k for a 1
+       in row T-) is written as a column with 0 as fourth component, so the
+       joint origins drop out, and multiplied by the transformation:
+       ``transf_mat @ [d; 0]``.
+    2. A negative component counts as freedom in the opposite direction
+       ("interchange with the corresponding other direction value").
+    Components with absolute value below ``tol`` count as zero.
+
+    Args:
+        dfm: DFM [4x3], rows T+, T-, R+, R-, columns x, y, z.
+        transf_mat: 4x4 transformation from the DFM's joint to the reference joint.
+        tol: Values with smaller absolute value count as zero.
+
+    Returns:
+        Binary [3x2] matrix, rows x, y, z, columns + and - directions needed in
+        the reference coordinates.
+    """
+    needed = np.zeros((3, 2), dtype=int)
+    for row, sign in ((0, 1.0), (1, -1.0)):
+        for axis in range(3):
+            if not dfm[row, axis]:
+                continue
+            direction = np.zeros(4)
+            direction[axis] = sign
+            converted = (transf_mat @ direction)[:3]
+            needed[:, 0] |= converted > tol
+            needed[:, 1] |= converted < -tol
+    return needed
+
+
+def notes_collision_check(ref_dfm: np.ndarray, transf_dfm: np.ndarray) -> bool:
+    """Collision check of the notes (step 4 of the DFM transformation slide).
+
+    The addition is possible if the reference DFM has at least as many free
+    directions as the converted DFM needs, in + AND in - direction.
+
+    Args:
+        ref_dfm: DFM [4x3] of the new part at the new joint (rows T+, T-, R+, R-).
+        transf_dfm: Output of transform_dfm_notes [3x2].
+
+    Returns:
+        True if there is a collision, False otherwise.
+    """
+    nz_pos_ref = np.count_nonzero(ref_dfm[0])
+    nz_neg_ref = np.count_nonzero(ref_dfm[1])
+    nz_pos_transf = np.count_nonzero(transf_dfm[:, 0])
+    nz_neg_transf = np.count_nonzero(transf_dfm[:, 1])
+    return not (nz_pos_ref >= nz_pos_transf and nz_neg_ref >= nz_neg_transf)
+
+
+def notes_complete_collision_check(
+    main_graph: nx.Graph, current_graph: nx.Graph, new_edge: tuple, new_part
+) -> bool:
+    """Collision check of the notes for all joints of the new part.
+
+    The new joint is the reference. Every other joint between the new part and
+    a part that already has a joint in current_graph is converted to the
+    reference coordinates and checked with notes_collision_check. The DFMs are
+    always the new part's.
+
+    Returns:
+        True if a collision is detected with any of these joints.
+    """
+    ref_trafo = main_graph.edges[new_edge]["trafo"]
+    dfm_ref = main_graph.edges[new_edge]["fm"][new_part]
+    for _, other_part in main_graph.edges(new_part):
+        if other_part in new_edge or not current_graph.edges(other_part):
+            continue
+        edge = (new_part, other_part)
+        transf_mat = relative_transf_mat(main_graph.edges[edge]["trafo"], ref_trafo)
+        dfm = main_graph.edges[edge]["fm"][new_part]
+        if notes_collision_check(dfm_ref, transform_dfm_notes(dfm, transf_mat)):
+            return True
+    return False
+
+
+def directions_complete_collision_check(
+    main_graph: nx.Graph, current_graph: nx.Graph, new_edge: tuple, new_part
+) -> bool:
+    """Free-direction check: is one direction free at all joints of the new part?
+
+    Every joint stores, per part, which directions of a common list (world
+    coordinates, in the DFM file) the part can be moved along without hitting
+    the other part. The new part can be added if at least one direction is free
+    at the new joint and at every joint to a part that is already placed:
+
+        free = free(new joint) AND free(joint 1) AND ... AND free(joint k)
+
+    Returns:
+        True if no direction is left (collision), False otherwise.
+    """
+    free = main_graph.edges[new_edge]["free_dirs"][new_part].copy()
+    for _, other_part in main_graph.edges(new_part):
+        if other_part in new_edge or not current_graph.edges(other_part):
+            continue
+        free &= main_graph.edges[new_part, other_part]["free_dirs"][new_part]
+        if not free.any():
+            return True
+    return not free.any()
+
+
 def complete_collision_check(
-    main_graph: nx.Graph, current_graph: nx.Graph, new_edge: int, new_part: int
+    main_graph: nx.Graph,
+    current_graph: nx.Graph,
+    new_edge: int,
+    new_part: int,
+    method: str = "directions",
 ) -> bool:
     """Make a complete collision check between the reference and transformed DFM
     for all the edges connected to the new part in the main graph and their corresponding parts
@@ -330,7 +476,22 @@ def complete_collision_check(
     Returns:
         True if there a collision is detected, i.e., infeasible state.
         False otherwise, i.e., possible assembly state.
+
+    method: "directions" (default) is directions_complete_collision_check,
+        which needs a DFM file with free directions. "jms" is the check below,
+        which produced the results of the JMS paper. "notes" is
+        notes_complete_collision_check. See "Collision check" in EXTENDING.md.
     """
+    if method == "directions":
+        return directions_complete_collision_check(
+            main_graph, current_graph, new_edge, new_part
+        )
+    if method == "notes":
+        return notes_complete_collision_check(
+            main_graph, current_graph, new_edge, new_part
+        )
+    if method != "jms":
+        raise ValueError(f"method must be one of {COLLISION_METHODS}, got {method!r}")
     # Access the reference trafo and the DFM of the new joint/part
     ref_trafo = main_graph.edges[new_edge]["trafo"]
     if not ref_trafo:
