@@ -4,7 +4,7 @@ All notable changes to PyCAALP are listed here.
 
 ## [1.1.0] - Unreleased
 
-The first packaged release, after `v1.0.0-jms` (the code of the JMS paper). **Results differ from the JMS paper**: the default collision check, the DoF matrices of Assembly 2 and the edge counts have changed. See "Reproducing the JMS paper" below.
+The first packaged release, after `v1.0.0-jms` (the code of the JMS paper). **Impact on the results of the JMS paper: minimal**; its method and conclusions are not affected. Assembly 1 is unchanged. Assembly 2 with the paper's setup has the same sequences and the same optimum of the full MIP; only the edge count (unreachable states are no longer counted) and the reduced MIP (901 mm instead of 900 mm, +0.1%) differ. The new defaults (`"directions"` check, regenerated DFM file) allow more sequences, which the paper's check rejected, and give a longest station of 903 mm (+0.3%). See "Reproducing the JMS paper" below.
 
 ### Added
 
