@@ -1,8 +1,11 @@
 """Plot functions"""
 
 import os
+
 import matplotlib.pyplot as plt
 import networkx as nx
+import numpy as np
+from matplotlib import patheffects
 
 TUM_BLUE = (0, 101 / 255, 189 / 255)
 GRAY = (153 / 255, 153 / 255, 153 / 255)
@@ -201,3 +204,260 @@ def save_plot_assembly_graphs_w_table(graph: nx.Graph, plot_dir=None, part_name=
     pos = nx.kamada_kawai_layout(graph)  # Layout for positioning nodes
     plot_edge_attributes_w_table(graph, pos, plot_dir=plot_dir, part_name=part_name)
     plot_node_attributes_w_table(graph, pos, plot_dir=plot_dir, part_name=part_name)
+
+
+# Station colors: a fixed categorical order, so that station k always has the
+# same color. The first three are colorblind-safe as a set; from station 4 on,
+# the line style tells the stations apart as well.
+STATION_COLORS = [
+    "#257de0",  # blue
+    "#f47230",  # orange
+    "#00b894",  # aqua
+    "#f2a600",  # yellow
+    "#ee7fac",  # magenta
+    "#008a17",  # green
+    "#6a4ce2",  # violet
+    "#ec4647",  # red
+]
+STATION_STYLES = ["solid", "solid", "solid", (0, (6, 2)), (0, (2, 2)), (0, (6, 2, 2, 2))]
+TEXT = "#191919"
+TEXT_SECONDARY = "#666666"
+NOT_YET = "#d9d9d9"
+
+
+def _station_style(station):
+    return {
+        "color": STATION_COLORS[station],
+        "linestyle": STATION_STYLES[min(station, len(STATION_STYLES) - 1)],
+    }
+
+
+def _plan_steps(graph, best_path):
+    """One dict per joint in assembly order: step, station, parts, time, name."""
+    if len(best_path) > len(STATION_COLORS):
+        raise ValueError(
+            f"Plots show at most {len(STATION_COLORS)} stations, got {len(best_path)}"
+        )
+    steps = []
+    for station, operations in enumerate(best_path):
+        for part_a, part_b in operations:
+            steps.append({
+                "step": len(steps) + 1, "station": station, "parts": (part_a, part_b),
+                "name": graph.edges[part_a, part_b]["name"],
+                "time": graph.edges[part_a, part_b]["absolute_time"],
+            })
+    return steps
+
+
+def _layout(graph):
+    """A fixed layout, so that the figure is the same on every run."""
+    try:
+        pos = nx.kamada_kawai_layout(graph)
+    except ImportError:  # kamada_kawai_layout needs scipy, which is optional
+        pos = nx.spring_layout(graph, seed=1)
+    return {part: np.asarray(xy) for part, xy in pos.items()}
+
+
+def _layout_aspect(pos):
+    xy = np.array(list(pos.values()))
+    width, height = np.ptp(xy, axis=0) + 1e-9
+    return float(np.clip(width / height, 0.5, 2.0))
+
+
+def _draw_joint(ax, pos, parts, style, lw=3, label=None, label_ec=None, fontsize=9,
+                outline=False):
+    (xa, ya), (xb, yb) = pos[parts[0]], pos[parts[1]]
+    effects = [patheffects.Stroke(linewidth=lw + 3, foreground=TEXT),
+               patheffects.Normal()] if outline else None
+    ax.plot([xa, xb], [ya, yb], lw=lw, solid_capstyle="round", zorder=1.5 if outline else 1,
+            path_effects=effects, **style)
+    if label is not None:
+        ax.annotate(
+            label, ((xa + xb) / 2, (ya + yb) / 2), ha="center", va="center",
+            fontsize=fontsize, color=TEXT, zorder=3,
+            bbox={"boxstyle": "circle,pad=0.3", "fc": "white", "ec": label_ec, "lw": 1.5},
+        )
+
+
+def _free_direction(pos, part, neighbors):
+    """Unit vector into the widest angular gap between the part's joints."""
+    angles = sorted(
+        np.arctan2(*(pos[n] - pos[part])[::-1]) for n in neighbors
+    )
+    if not angles:
+        return np.array([0.0, 1.0])
+    gaps = np.diff(angles + [angles[0] + 2 * np.pi])
+    widest = int(np.argmax(gaps))
+    angle = angles[widest] + gaps[widest] / 2
+    return np.array([np.cos(angle), np.sin(angle)])
+
+
+def _draw_parts(ax, graph, pos, placed=None, names=True, size=60):
+    """Parts as circles: filled if placed (or always, if placed is None)."""
+    for part, (x, y) in pos.items():
+        filled = placed is None or part in placed
+        ax.scatter([x], [y], s=size, zorder=2, linewidths=1.2,
+                   c="white" if placed is None or not filled else TEXT,
+                   edgecolors=TEXT if filled else NOT_YET)
+    if not names:
+        return
+    # Part names on the side away from the part's joints, with a white outline
+    halo = [patheffects.withStroke(linewidth=3, foreground="white")]
+    for part, (x, y) in pos.items():
+        away = _free_direction(pos, part, graph[part])
+        ax.annotate(
+            part, (x, y), xytext=tuple(10 * away), textcoords="offset points",
+            ha="left" if away[0] > 0.3 else "right" if away[0] < -0.3 else "center",
+            va="bottom" if away[1] > 0.3 else "top" if away[1] < -0.3 else "center",
+            fontsize=8, color=TEXT_SECONDARY, zorder=4, path_effects=halo,
+        )
+
+
+def _station_handles(steps, num_stations):
+    handles = []
+    for station in range(num_stations):
+        joints = [s for s in steps if s["station"] == station]
+        handles.append(plt.Line2D(
+            [], [], lw=3, **_station_style(station),
+            label=f"Station {station + 1}: {len(joints)} joints, "
+                  f"time {sum(s['time'] for s in joints):g}",
+        ))
+    return handles
+
+
+def _finish(ax):
+    ax.set_aspect("equal")
+    ax.margins(0.1)
+    ax.axis("off")
+
+
+def plot_plan(assembly_digraph, best_path, file=None, title=None):
+    """Draw the assembly graph with every joint colored by its station.
+
+    Parts are the nodes and joints the edges. Each joint is labeled with its
+    step in the assembly sequence, so the figure shows both where on the
+    product each station works and in which order.
+
+    Args:
+        assembly_digraph: The digraph that was optimized.
+        best_path: Operations (part tuples) per station, as returned by
+            `optimize` or `optimize_reduced`.
+        file: If given, save the figure there (e.g. "plan.png").
+        title: Figure title. Defaults to the number of stations.
+
+    Returns:
+        The matplotlib figure.
+    """
+    graph = assembly_digraph.graph
+    steps = _plan_steps(graph, best_path)
+    pos = _layout(graph)
+    aspect = _layout_aspect(pos)
+
+    fig, ax = plt.subplots(figsize=(4 + 5 * aspect, 7.5), layout="constrained")
+    planned = {frozenset(s["parts"]) for s in steps}
+    for part_a, part_b in graph.edges:  # joints that are not in the plan
+        if frozenset((part_a, part_b)) not in planned:
+            _draw_joint(ax, pos, (part_a, part_b), {"color": NOT_YET}, lw=1.5)
+    for s in steps:
+        _draw_joint(ax, pos, s["parts"], _station_style(s["station"]),
+                    label=str(s["step"]), label_ec=STATION_COLORS[s["station"]])
+    _draw_parts(ax, graph, pos)
+
+    fig.legend(handles=_station_handles(steps, len(best_path)),
+               loc="outside lower center", ncol=1, frameon=False, labelcolor=TEXT,
+               fontsize=9)
+    ax.set_title(title or f"Assembly plan on {len(best_path)} stations "
+                          "(numbers: assembly step)", color=TEXT, fontsize=11)
+    _finish(ax)
+    if file:
+        fig.savefig(file, dpi=150)
+    return fig
+
+
+def _draw_state(ax, graph, pos, steps, upto, names, fontsize):
+    """The assembly after step `upto`: joints done, the current one, the rest."""
+    done = steps[:upto]
+    placed = {part for s in done for part in s["parts"]}
+    planned = {frozenset(s["parts"]) for s in done}
+    for part_a, part_b in graph.edges:
+        if frozenset((part_a, part_b)) not in planned:
+            _draw_joint(ax, pos, (part_a, part_b), {"color": NOT_YET}, lw=1.2)
+    for s in done[:-1]:
+        _draw_joint(ax, pos, s["parts"], _station_style(s["station"]), lw=2.5)
+    if done:
+        current = done[-1]
+        _draw_joint(ax, pos, current["parts"], _station_style(current["station"]),
+                    lw=4.5, outline=True)
+    _draw_parts(ax, graph, pos, placed=placed, names=names, size=30 if not names else 60)
+    _finish(ax)
+
+
+def plot_sequence(assembly_digraph, best_path, file=None, ncols=5, names=False):
+    """Draw the assembly step by step: one small panel per joint.
+
+    Each panel shows the assembly after that step. Placed parts are filled,
+    joints that are done are colored by their station, the new joint is drawn
+    thick with its step number, and the joints still to come are light gray.
+    If `file` ends with ".gif", an animation with one frame per step is saved
+    instead of the panels.
+
+    Args:
+        assembly_digraph: The digraph that was optimized.
+        best_path: Operations (part tuples) per station, as returned by
+            `optimize` or `optimize_reduced`.
+        file: If given, save the figure there ("sequence.png") or an
+            animation ("sequence.gif").
+        ncols: Panels per row.
+        names: Show the part names in every panel (they are always shown in
+            the animation).
+
+    Returns:
+        The matplotlib figure (of the last frame, for an animation).
+    """
+    graph = assembly_digraph.graph
+    steps = _plan_steps(graph, best_path)
+    pos = _layout(graph)
+    aspect = _layout_aspect(pos)
+    handles = _station_handles(steps, len(best_path))
+
+    def panel_title(s):
+        return (f"{s['step']}. {s['name']}, station {s['station'] + 1}")
+
+    if file is not None and str(file).lower().endswith(".gif"):
+        from matplotlib.animation import FuncAnimation, PillowWriter
+
+        fig, ax = plt.subplots(figsize=(4 + 5 * aspect, 8))
+        fig.subplots_adjust(left=0.02, right=0.98, top=0.93, bottom=0.14)
+        fig.legend(handles=handles, loc="lower center", ncol=1, frameon=False,
+                   labelcolor=TEXT, fontsize=9)
+
+        def frame(i):
+            ax.clear()
+            _draw_state(ax, graph, pos, steps, i + 1, names=True, fontsize=9)
+            ax.set_title(f"Step {panel_title(steps[i])}", color=TEXT, fontsize=11)
+
+        animation = FuncAnimation(fig, frame, frames=len(steps))
+        animation.save(file, writer=PillowWriter(fps=1), dpi=100)
+        return fig
+
+    nrows = -(-len(steps) // ncols)
+    panel = 2.6
+    fig, axes = plt.subplots(
+        nrows, ncols,
+        figsize=(max(10, ncols * panel * min(aspect, 1.2)), nrows * panel + 0.8),
+        layout="constrained", squeeze=False,
+    )
+    for i, ax in enumerate(axes.flat):
+        if i >= len(steps):
+            ax.axis("off")
+            continue
+        _draw_state(ax, graph, pos, steps, i + 1, names=names, fontsize=7)
+        ax.set_title(panel_title(steps[i]), color=TEXT, fontsize=9)
+    fig.legend(handles=handles, loc="outside lower center",
+               ncol=min(len(best_path), 3), frameon=False, labelcolor=TEXT, fontsize=9)
+    fig.suptitle("Assembly sequence step by step (filled: parts in place, "
+                 "outlined: the new joint)",
+                 color=TEXT, fontsize=11)
+    if file:
+        fig.savefig(file, dpi=150)
+    return fig
