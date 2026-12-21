@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 import networkx as nx
 
+from pycaalp.gapp.filtering import find_adaptive_protected_edges
 from pycaalp.gapp.paths import diverse_shortest_paths, k_shortest_paths
 from pycaalp.time_balancing.model import run_mip
 
@@ -214,6 +215,36 @@ def build_adaptive_subgraph(
             edge_set.update(zip(path, path[1:]))
 
     return digraph.edge_subgraph(edge_set).copy()
+
+
+def build_budget_subgraph(
+    assembly_digraph_obj, subgraph_percentage: float, num_phases: int, lam: float
+) -> nx.DiGraph:
+    """Adaptive subgraph (bl-union, then diverse) with an edge budget in percent.
+
+    Same enumeration as build_adaptive_subgraph, but it stops at a percentage of
+    the digraph's edges instead of a path count k (stop criterion of the JMS
+    paper, Section 5.5).
+    """
+    # The blended weights depend on the phase width, so use the number of phases
+    # being solved, which may differ from the one the digraph was created with.
+    digraph_num_phases = assembly_digraph_obj.num_phases
+    assembly_digraph_obj.num_phases = num_phases
+    try:
+        edges = find_adaptive_protected_edges(
+            assembly_digraph_obj, stop_perc_graph=subgraph_percentage, lam=lam
+        )
+    finally:
+        assembly_digraph_obj.num_phases = digraph_num_phases
+    # Keep the digraph's edge order: `edges` is a set, whose order can change from
+    # one Python run to the next, and with it the solution that SCIP returns.
+    subgraph = nx.DiGraph()
+    subgraph.add_edges_from(
+        (u, v, data)
+        for u, v, data in assembly_digraph_obj.assembly_digraph.edges(data=True)
+        if (u, v) in edges
+    )
+    return subgraph
 
 
 def solve_by_subgraph_mip(

@@ -1,7 +1,8 @@
 # PyCAALP (Computer-Aided Assembly Line Planning)
 
 [![CI](https://github.com/TUM-utg/PyCAALP/actions/workflows/python-package-conda.yml/badge.svg)](https://github.com/TUM-utg/PyCAALP/actions/workflows/python-package-conda.yml)
-[![codecov](https://codecov.io/gh/TUM-utg/PyCAALP/branch/research%2Fwgp-2026/graph/badge.svg)](https://codecov.io/gh/TUM-utg/PyCAALP/branch/research%2Fwgp-2026)
+[![codecov](https://codecov.io/gh/TUM-utg/PyCAALP/branch/main/graph/badge.svg)](https://codecov.io/gh/TUM-utg/PyCAALP)
+[![Docs](https://github.com/TUM-utg/PyCAALP/actions/workflows/docs.yml/badge.svg)](https://tum-utg.github.io/PyCAALP/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![DOI](https://img.shields.io/badge/DOI-10.1016%2Fj.jmsy.2026.09.019-blue)](https://doi.org/10.1016/j.jmsy.2026.09.019)
 
@@ -23,75 +24,69 @@ __Unified Optimization__: Solves ASP and PLP in a single workflow using a weight
 
 __Geometric Feasibility__: Built-in collision detection using Degree-of-Freedom (DoF) matrices to prune infeasible sequences automatically.
 
-__Constraint Management__: Supports Engineering constraints (handling fragility, tolerance accumulation, technology switching - engineering factor $\mu$).
+__Constraint Management__: Supports Engineering constraints (handling fragility, tolerance accumulation, part mass, technology switching - engineering factor $\mu$).
 
-__Scalable__: Includes a randomized edge-reduction algorithm and shortest-path heuristics to handle complex assemblies with massive solution spaces.
+__Scalable__: Includes a deterministic, path-guided edge reduction to handle complex assemblies with massive solution spaces.
 
 __Customizable__: Flexible trade-off between sequence quality and assembly line efficiency via the time-balancing factor ($\lambda$)
 
 ## Installation
 
-### Requirements
-
-__python__ `>= 3.6`
-
-### Setup
+Python 3.10 or newer is required. To use PyCAALP and run the examples:
 
 ```bash
-# Clone the repository
 git clone https://github.com/TUM-utg/PyCAALP.git
 cd PyCAALP
-
-# Install dependencies
-pip install -r requirements.txt
+pip install -e ".[dev]"
 ```
+
+With `-e`, your changes to the code take effect without reinstalling. Extracting DoF matrices from STL files needs extra libraries: `pip install -e ".[stl]"`.
 
 > [!NOTE]
 > A PyPI package release is planned for the near future.
 
 ## Usage
 
+Run this from the repository's root folder:
+
 ```python
-from pycaalp.run import create_assembly_digraph, optimize
-
-FILE_NAME = "data/assembly_1/assembly_1_parts.json"
-
-# engineering constraint constants (mu)
-MU_TECH = 1.0
-MU_HAND = 0.0
-MU_TOL = 0.0
-
-# MIP options
-NUM_PHASES = 3
-LAMBDA_TIME_BAL = 0.5  # time balancing coefficient
+from pycaalp import create_assembly_digraph, optimize, station_plan
 
 # Generate the weighted assembly directed graph
 assembly_digraph = create_assembly_digraph(
-        file_name=FILE_NAME,
-        w_tech=MU_TECH,
-        w_hand=MU_HAND,
-        w_tol=MU_TOL,
-        # dmf_file=DFM_FILE # if provided
-    )
-
-# Solve the phase time balancing problem
-result, best_path = optimize(
-    assembly_digraph=assembly_digraph,
-    num_phases=NUM_PHASES,
-    w_balanced=LAMBDA_TIME_BAL,
-    full_result_output=True, 
-    hide_output=False, # Print MIPs output
+    file_name="data/assembly_1/assembly_1_2_tech_parts.json",
+    # dfm_file="...",  # optional DoF matrices, for the collision check
+    # Engineering weights (mu); they must sum to 1
+    w_tech=1.0,
+    w_hand=0.0,
+    w_tol=0.0,
+    w_mass=0.0,
 )
 
+# Select the assembly sequence and balance the station times
+result, best_path = optimize(
+    assembly_digraph=assembly_digraph,
+    num_phases=3,  # number of stations
+    w_balanced=0.5,  # time-balancing factor (lambda)
+    full_result_output=True,
+)
+
+# One row per joint, in assembly order
+for row in station_plan(assembly_digraph, best_path):
+    print(row["station"], row["joint"], row["parts"], row["time"])
 ```
 
-`result` consists of all the solution's attributes:  _'operations', 'technology', 'handling', 'tolerance', 'time', 'absolute_handling', 'absolute_tolerance', 'absolute_time', 'phase', 'operations_per_phase', 'time_per_phase', 'absolute_time_per_phase', 'alpha'_
+For larger assemblies, the full MIP can take hours. `optimize_reduced` takes the same arguments, plus `subgraph_percentage`, and solves the MIP on a small part of the digraph. The result is always a valid sequence, but it is not guaranteed to be the optimum.
 
-`best path` is a list consisting of `num_phases` lists. Each list consists of the joints/operations that take place at the current phase, as part tuples, i.e., `[[(partA, partB), (partB, partC)], [...], ... ]`
+`result` consists of all the solution's attributes:  _'operations', 'technology', 'handling', 'tolerance', 'time', 'absolute_handling', 'absolute_tolerance', 'absolute_time', 'mass', 'absolute_mass', 'phase', 'operations_per_phase', 'time_per_phase', 'absolute_time_per_phase', 'alpha', 'objective', 'digraph_weights', 'equal_effect_factor', 'scip_status', 'scip_gap'_
+
+`best path` is a list consisting of `num_phases` lists. Each list consists of the joints/operations that take place at the current phase, in assembly order, as part tuples, i.e., `[[(partA, partB), (partB, partC)], [...], ... ]`
 
 ## Examples
 
-* `examples/run_assembly_1.py`: This example uses Assembly 1 (14 parts, 13 joints) to show a simple assembly sequence calculation with balanced phase times.  
+The scripts in [`examples/`](examples/README.md) cover the main features, with their expected output. Start with `python examples/run_assembly_1.py`.
+
+To extend PyCAALP, see [`EXTENDING.md`](EXTENDING.md). The documentation, with the API reference, is at [tum-utg.github.io/PyCAALP](https://tum-utg.github.io/PyCAALP/).
 
 ## Citation
 

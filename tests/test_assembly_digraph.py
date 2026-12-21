@@ -224,3 +224,41 @@ def test_edge_reduction_reduces_digraph():
     )
     ad.compute_assembly_digraph_complete()
     assert ad.assembly_digraph.number_of_edges() < 1105
+
+
+# ---------------------------------------------------------------------------
+# Node states ("joints") and the time done at each node
+# ---------------------------------------------------------------------------
+
+def test_every_node_stores_its_assembled_joints(assembly1_digraph):
+    digraph = assembly1_digraph.assembly_digraph
+    num_joints = assembly1_digraph.graph.number_of_edges()
+    for node, joints in digraph.nodes(data="joints"):
+        assert joints is not None
+        assert len(joints) == int(node.split("_")[0])
+    assert digraph.nodes["0_1"]["joints"] == frozenset()
+    assert len(digraph.nodes[f"{num_joints}_1"]["joints"]) == num_joints
+    for u, v, operation in digraph.edges(data="operation"):
+        assert digraph.nodes[v]["joints"] == digraph.nodes[u]["joints"] | {operation}
+
+
+def test_cumulative_time_is_the_sum_of_the_joint_times(assembly1_digraph):
+    from pycaalp.gapp.paths import compute_cumulative_operation_time
+
+    digraph = assembly1_digraph.assembly_digraph
+    time_weights = nx.get_edge_attributes(assembly1_digraph.graph, "time")
+    cum_time = compute_cumulative_operation_time(digraph, time_weights)
+    num_joints = assembly1_digraph.graph.number_of_edges()
+    assert cum_time["0_1"] == 0.0
+    assert cum_time[f"{num_joints}_1"] == pytest.approx(sum(time_weights.values()))
+    for u, v, operation in digraph.edges(data="operation"):
+        assert cum_time[v] == pytest.approx(cum_time[u] + time_weights[operation])
+
+
+def test_cumulative_time_needs_the_joints_attribute():
+    from pycaalp.gapp.paths import compute_cumulative_operation_time
+
+    digraph = nx.DiGraph()
+    digraph.add_edge("0_1", "1_1", operation=(0, 1))
+    with pytest.raises(ValueError, match="joints"):
+        compute_cumulative_operation_time(digraph, {(0, 1): 1.0})

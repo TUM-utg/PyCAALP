@@ -162,6 +162,8 @@ def check_one_assembly_policy(
     if not one_assembly_policy:
         return True
     allowed_subgraphs_num = [0, 1]
+    # NOTE: exactly num_par_ass, not every count up to it: correct for 1 and 2,
+    # but with 3 or more no state can join two subassemblies (see AssemblyDigraph)
     if num_par_ass != 1:
         allowed_subgraphs_num.append(num_par_ass)
     num_connected_subgraphs = get_num_connected_subgraphs(graph)
@@ -214,10 +216,7 @@ def dict_assembly_digraph_length_per_layer(
     layer_dict = {}
     for node in assembly_digraph.nodes():
         layer = int(node.split("_")[0])
-        if not layer_dict.get(layer):
-            layer_dict[layer] = 0
-        else:
-            layer_dict[layer] += 1
+        layer_dict[layer] = layer_dict.get(layer, 0) + 1
 
     if print_results:
         print("Assembly digraph length per layer:")

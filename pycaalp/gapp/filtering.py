@@ -133,32 +133,19 @@ def filter_assembly_diagraph_nodes(
         f"Given value: {filter_percentage}"
     )
 
-    # NOTE: Do not filter layer 1, and num_layers - 1, layers [0, num_layers]
-    curr_layer = 1
-    temp_node_list = []
-    remove_node_list = []
+    # Filter layers 1 to num_layers - 2, and keep the start (layer 0) and the
+    # finished assembly (layer num_layers - 1). Group the nodes by layer first:
+    # the digraph is built from the finished assembly backwards, so its nodes
+    # are not in layer order.
+    nodes_per_layer = {}
     for node in assembly_digraph.nodes():
-        if int(node.split("_")[0]) == 0:
-            continue
+        nodes_per_layer.setdefault(int(node.split("_")[0]), []).append(node)
 
-        if int(node.split("_")[0]) == num_layers - 1:
-            break
-
-        if int(node.split("_")[0]) != curr_layer:
-            # Filter the nodes of the current layer
-            # when the first node of the next layer is reached
-            num_nodes = len(temp_node_list)
-            num_nodes_to_remove = int(num_nodes * (filter_percentage / 100))
-            rand_nodes_indices = random.sample(range(num_nodes), num_nodes_to_remove)
-            rand_nodes_indices.sort(reverse=True)
-
-            # Empty the node list for the next layer
-            curr_layer += 1
-            for index in rand_nodes_indices:
-                remove_node_list.append(temp_node_list[index])
-            temp_node_list = []
-
-        temp_node_list.append(node)
+    remove_node_list = []
+    for layer in range(1, num_layers - 1):
+        layer_nodes = nodes_per_layer.get(layer, [])
+        num_nodes_to_remove = int(len(layer_nodes) * (filter_percentage / 100))
+        remove_node_list += random.sample(layer_nodes, num_nodes_to_remove)
 
     for node in remove_node_list:
         assembly_digraph.remove_node(node)
