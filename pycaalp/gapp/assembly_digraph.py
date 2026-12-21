@@ -110,7 +110,7 @@ class AssemblyDigraph:
             collision_method: DFM collision check, "directions" (default: a
                 common free direction at all joints of the new part; needs a
                 DFM file with free directions, such as
-                data/assembly_2/assembly_2_dfm_v2.json), "jms" (the check of
+                data/assembly_2/assembly_2_dfm.json), "jms" (the check of
                 the JMS paper results) or "notes". Used only with dfm_file.
         """
         if file_name is not None:
