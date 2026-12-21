@@ -55,3 +55,15 @@ include = ["pycaalp*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["pycaalp"]
+# Old code that imports a module which no longer exists, so it cannot run
+# (see "What to watch out for" in EXTENDING.md)
+omit = [
+    "pycaalp/time_balancing/digraph_reduction.py",
+    "pycaalp/time_balancing/sp_var_weigh_constants_mix.py",
+]
+
+[tool.coverage.report]
+exclude_lines = ["pragma: no cover", "if __name__ == .__main__.:"]
