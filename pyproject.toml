@@ -41,10 +41,12 @@ dependencies = [
 # DoF-matrix extraction from STL files (pycaalp.freedom_matrices_stl_based)
 stl = ["pyvista>=0.45.2,<0.50", "trimesh>=4.6.13", "python-fcl>=0.7.0.8", "meshlib>=3.0.6.229", "scipy"]
 dev = ["pytest", "pytest-cov", "build"]
+docs = ["mkdocs>=1.6", "mkdocs-material>=9.5", "mkdocstrings[python]>=0.26"]
 
 [project.urls]
 Repository = "https://github.com/TUM-utg/PyCAALP"
 Issues = "https://github.com/TUM-utg/PyCAALP/issues"
+Documentation = "https://tum-utg.github.io/PyCAALP/"
 Paper = "https://doi.org/10.1016/j.jmsy.2026.09.019"
 
 [tool.setuptools]

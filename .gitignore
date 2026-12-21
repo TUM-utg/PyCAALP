@@ -19,3 +19,6 @@ build/
 # Assembly 1 CAD data is not public: its STL files and the figures made from them
 data/assembly_1/stl/
 examples/figures/assembly_1_cad_sequence*
+
+# Built documentation (mkdocs build)
+site/

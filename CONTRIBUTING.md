@@ -11,6 +11,8 @@ Parts of PyCAALP were developed with AI coding assistants; all changes are revie
 3. Run `pytest` before and after your change. The full suite takes about 5 minutes.
 4. Open a pull request against `main`. Describe what the change does and why, and how you checked it.
 
+The documentation site is built with MkDocs from `docs/` and the docstrings: `pip install -e ".[docs]"`, then `mkdocs serve` shows it at http://127.0.0.1:8000 while you edit. The build in CI uses `mkdocs build --strict`, so a broken link or a docstring that does not match its function fails it.
+
 Keep a pull request to one topic. If it changes results (edge counts, plans, objective values), say so in the description, and update the outputs in `examples/README.md`.
 
 ## Rules for every contribution

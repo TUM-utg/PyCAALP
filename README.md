@@ -1,7 +1,8 @@
 # PyCAALP (Computer-Aided Assembly Line Planning)
 
 [![CI](https://github.com/TUM-utg/PyCAALP/actions/workflows/python-package-conda.yml/badge.svg)](https://github.com/TUM-utg/PyCAALP/actions/workflows/python-package-conda.yml)
-[![codecov](https://codecov.io/gh/TUM-utg/PyCAALP/branch/research%2Fwgp-2026/graph/badge.svg)](https://codecov.io/gh/TUM-utg/PyCAALP/branch/research%2Fwgp-2026)
+[![codecov](https://codecov.io/gh/TUM-utg/PyCAALP/branch/main/graph/badge.svg)](https://codecov.io/gh/TUM-utg/PyCAALP)
+[![Docs](https://github.com/TUM-utg/PyCAALP/actions/workflows/docs.yml/badge.svg)](https://tum-utg.github.io/PyCAALP/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![DOI](https://img.shields.io/badge/DOI-10.1016%2Fj.jmsy.2026.09.019-blue)](https://doi.org/10.1016/j.jmsy.2026.09.019)
 
@@ -85,7 +86,7 @@ For larger assemblies, the full MIP can take hours. `optimize_reduced` takes the
 
 The scripts in [`examples/`](examples/README.md) cover the main features, with their expected output. Start with `python examples/run_assembly_1.py`.
 
-To extend PyCAALP, see [`EXTENDING.md`](EXTENDING.md).
+To extend PyCAALP, see [`EXTENDING.md`](EXTENDING.md). The documentation, with the API reference, is at [tum-utg.github.io/PyCAALP](https://tum-utg.github.io/PyCAALP/).
 
 ## Citation
 

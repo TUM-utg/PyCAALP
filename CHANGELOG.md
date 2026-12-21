@@ -17,6 +17,9 @@ The first packaged release, after `v1.0.0-jms` (the code of the JMS paper). **Re
 - DoF matrices for Assembly 1: `data/assembly_1/assembly_1_dfm.json`.
 - Plots: `plot_plan`, `plot_sequence` (PNG or GIF) and, on the STL files, `plot_cad_sequence` and `plot_cad_parts`.
 - Examples with their outputs in `examples/README.md`, `EXTENDING.md`, `CONTRIBUTING.md` and `CITATION.cff`.
+- Documentation site (MkDocs, `docs/`) with an API reference from the docstrings, published to GitHub Pages; optional extra `docs`.
+- Tests of the whole STL pipeline on a synthetic assembly (DFM generation, digraph, CAD figures), of all three collision methods, of `DOFMatrixGenerator`, the subgraph strategies, the MIP options and the file helpers.
+- `regenerate_dfm_json --workers 1` runs without a process pool.
 
 ### Changed
 
@@ -31,6 +34,9 @@ The first packaged release, after `v1.0.0-jms` (the code of the JMS paper). **Re
 - The cumulative times of the states, used by the edge reduction (see above).
 - Merging of the joint axes into the direction list: an axis is kept unless it is within 0.01° of a listed direction (it was 0.5°, which let a blocked sphere direction replace a pipe's axis).
 - Non-orthonormal joint frames are replaced by the nearest orthonormal frame in `regenerate_dfm_json`.
+- f-strings in `plots.py` that need Python 3.12; `import pycaalp` now loads `plots.py`, so they broke Python 3.10 and 3.11.
+- `filter_assembly_diagraph_nodes` removed no node, because the digraph's nodes are no longer in layer order.
+- `dict_assembly_digraph_length_per_layer` counted one node too few per layer.
 
 ### Known limitations
 

@@ -410,22 +410,40 @@ def run_mip(
     hide_output: bool = True,
     var_type: str = "BINARY",
 ):
-    """Run the MIP for the assembly line balancing problem.
+    """Choose the assembly sequence and assign its joints to stations (MIP).
 
-    The PKL file should be a dict and contain the following:
-    - assembly_digraph: The assembly digraph.
-    - main_graph: The main graph.
+    The objective blends the engineering cost of the sequence (the edge weights
+    of the digraph) with the longest station time, weighted by ``w_balanced``.
+    The model is solved with SCIP.
 
-    Args: TODO: update
-        pickle_filename: The path to the pickle file.
-        write_milp_res: If True, write the results to a text file.
-        print_all_solutions: If True, print all solutions.
-        num_phases: The number of phases.
-        factor: The factor for the objective function.
-        var_type: The type of variables to use. Either "BINARY" or "CONTINUOUS".
+    Args:
+        assembly_digraph: The AssemblyDigraph, with its digraph computed.
+        pickle_filename: Only used to name the results file of
+            ``write_milp_res`` when ``bal_res_filename`` is empty.
+        full_result_output: Return the results dict as well (see Returns).
+        return_model: Return the SCIP model and the results dict instead.
+        bal_res_filename: File for ``write_milp_res``; default: a file named
+            after ``pickle_filename`` and the time in ``balancing_results/``.
+        write_milp_res: Write the values of all variables to a text file.
+        print_all_solutions: Print (and with ``write_milp_res`` write) every
+            solution SCIP found, not only the best one.
+        num_phases: Number of stations.
+        w_balanced: lambda in [0, 1]: 0 only the engineering cost of the
+            sequence counts, 1 only the longest station time.
+        relative_gap: SCIP's relative gap limit; 0 solves to the optimum.
+        hide_output: Hide SCIP's log.
+        var_type: "BINARY" for the MIP, or "CONTINUOUS" for its LP relaxation.
 
     Returns:
-        The objective function value.
+        The operations per station (``best_path``): a list with one list per
+        station of the joints, as part pairs, in assembly order. With
+        ``full_result_output``: ``(results, best_path)``, where ``results``
+        holds all values of the solution. With ``return_model``:
+        ``(model, results)``.
+
+    Raises:
+        ValueError: If no assembly digraph is given, or for an unknown
+            ``var_type``.
     """
     logger.info("Running MIP solver ...")
     # Access the assembly digraph
