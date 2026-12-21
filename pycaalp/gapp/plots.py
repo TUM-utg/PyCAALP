@@ -144,7 +144,7 @@ def plot_node_attributes_w_table(
     nx.draw(
         graph,
         pos,
-        node_color=TUM_BLUE,
+        node_color=[TUM_BLUE],
         edge_color="black",
         font_size=4,
         node_size=250,

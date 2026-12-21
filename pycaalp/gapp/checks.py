@@ -216,10 +216,7 @@ def dict_assembly_digraph_length_per_layer(
     layer_dict = {}
     for node in assembly_digraph.nodes():
         layer = int(node.split("_")[0])
-        if not layer_dict.get(layer):
-            layer_dict[layer] = 0
-        else:
-            layer_dict[layer] += 1
+        layer_dict[layer] = layer_dict.get(layer, 0) + 1
 
     if print_results:
         print("Assembly digraph length per layer:")
