@@ -16,6 +16,7 @@ python examples/run_assembly_1.py
 | `assembly_2_collision_check.py` | A larger assembly with the collision check (`"directions"`, regenerated DoF matrices) | 6 min |
 | `assembly_1_cad_sequence.py` | The Assembly 1 plan on the CAD model, step by step (needs `pip install -e ".[stl]"` and the STL files of Assembly 1, which are not public) | 45 s |
 | `assembly_2_cad_sequence.py` | The same for Assembly 2 | 8 min |
+| `part_graphs.py` | The part graphs of the assemblies with their joint and part attributes, as in the JMS paper | 5 s |
 | `collision_check_notes.py` | The `"notes"` collision check step by step for part P12 (see `collision_check_notes.md`) | 5 s |
 
 Assembly 1 has 14 parts and 13 joints, Assembly 2 has 15 parts and 17 joints. Their joint times are welding lengths in mm. Run times are from one desktop computer, and log messages are left out of the outputs below. Each example first prints its problem settings (data files, collision check, the engineering weights mu of the sequence (ASP), the number of stations and lambda of the line (PLP), and the solver); this block is shown for the first example and, with the edge reduction of `optimize_reduced`, for `assembly_2_collision_check.py`. Use `print_settings` in your own scripts in the same way. `run_assembly_1.py` and `assembly_2_collision_check.py` also save three figures in [`figures/`](figures/): `<script>_plan.png` (`plot_plan`) shows the parts and joints of the assembly, each joint colored by its station and numbered by its assembly step; `<script>_sequence.png` (`plot_sequence`) shows the assembly after each step, one panel per joint; `<script>_sequence.gif` shows the same steps as an animation (`plot_sequence` with a `.gif` file name). The figures of both examples are shown below their outputs. If several solutions are equally good, yours may list a different one with the same objective.
@@ -199,8 +200,28 @@ The same steps as an animation: [`figures/assembly_2_collision_check_sequence.gi
 
 These draw the plans of `run_assembly_1.py` and `assembly_2_collision_check.py` on the STL files of the parts. `plot_cad_sequence` saves an animation: the product after each step, every part in the color of its station, with the new part moving in along a direction that is free at all its joints, and the new part alone on the right. `plot_cad_parts` draws only the parts, in the order they are added. They print nothing but the folder of the figures.
 
-The STL files of Assembly 2 are read from `pycaalp/freedom_matrices_stl_based/35up_data.zip`. The STL files of Assembly 1 are not public and not in the repository, so `assembly_1_cad_sequence.py` only runs if you have them in `data/assembly_1/stl`. Its DoF matrices, `data/assembly_1/assembly_1_dfm.json`, are included (see "Generating the DFM file" in [`EXTENDING.md`](../EXTENDING.md)). Assembly 1 is a chain, so the collision check keeps every sequence; its plan is the one of `run_assembly_1.py`, or another with the same objective.
+The STL files of Assembly 2 are read from `pycaalp/freedom_matrices_stl_based/35up_data.zip`. The STL files of Assembly 1 are not public and not in the repository, so `assembly_1_cad_sequence.py` only runs if you have them in `data/assembly_1/stl`. Its DoF matrices, `data/assembly_1/assembly_1_dfm.json`, are included (see "Generating the DFM file" in [`EXTENDING.md`](../EXTENDING.md)). Assembly 1 is a tree (its joints form no loop), so the collision check keeps every sequence; its plan is the one of `run_assembly_1.py`, or another with the same objective.
 
 ![Assembly 2 on the CAD model, step by step](figures/assembly_2_cad_sequence.gif)
 
 ![Assembly 2: the parts in the order they are added](figures/assembly_2_cad_sequence_parts.png)
+
+## `part_graphs.py`
+
+The part graphs as in the JMS paper: one figure with the joints and a table of their welding length, tolerance and technology, and one with the parts and a table of their mass and handling. Parts and joints are numbered in the order of the parts JSON; the script prints which part and joint each number stands for (shown here for Assembly 2).
+
+```text
+Assembly 2: 15 parts, 17 joints
+  P1 1769119X, P2 1769143X, P3 1280322X, P4 1618293XB, P5 1885921X, P6 1618293XA, P7 1769154X, P8 1911442X, P9 2284176X, P10 2287314X, P11 1769156X, P12 1769115X, P13 1769142X, P14 1769141X, P15 1769146X
+  J1 1769119X-1769143X, J2 1769143X-1280322X, J3 1769143X-1618293XB, J4 1769143X-1885921X, J5 1885921X-1618293XA, J6 1885921X-1769154X, J7 1769154X-1911442X, J8 1769154X-2284176X, J9 2284176X-2287314X, J10 1769154X-1769156X, J11 1885921X-1769142X, J12 1769143X-1769115X, J13 1885921X-1769115X, J14 1769142X-1769141X, J15 1769141X-1769146X, J16 1885921X-1769146X, J17 1769154X-1769141X
+```
+
+![Assembly 1: joints and their attributes](figures/part_graphs_assembly_1_joints.png)
+
+![Assembly 1: parts and their attributes](figures/part_graphs_assembly_1_parts.png)
+
+![Assembly 2: joints and their attributes](figures/part_graphs_assembly_2_joints.png)
+
+![Assembly 2: parts and their attributes](figures/part_graphs_assembly_2_parts.png)
+
+The figures of the example assembly are `figures/part_graphs_example_joints.png` and `figures/part_graphs_example_parts.png`. All of them are also on the [Assemblies](https://tum-utg.github.io/PyCAALP/assemblies/) page of the documentation.
