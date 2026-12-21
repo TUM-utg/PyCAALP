@@ -162,6 +162,8 @@ def check_one_assembly_policy(
     if not one_assembly_policy:
         return True
     allowed_subgraphs_num = [0, 1]
+    # NOTE: exactly num_par_ass, not every count up to it: correct for 1 and 2,
+    # but with 3 or more no state can join two subassemblies (see AssemblyDigraph)
     if num_par_ass != 1:
         allowed_subgraphs_num.append(num_par_ass)
     num_connected_subgraphs = get_num_connected_subgraphs(graph)
