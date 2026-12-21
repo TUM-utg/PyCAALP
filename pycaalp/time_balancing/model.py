@@ -26,7 +26,6 @@ import os
 from datetime import datetime
 import ast
 import networkx as nx
-import pyscipopt
 from pyscipopt import Model, quicksum
 from loguru import logger
 
@@ -390,8 +389,9 @@ def check_and_print_results(
 
     num_phases_used = max(results["phase"].values()) + 1 if results["phase"] else 0
     operations_list = [[] for _ in range(num_phases_used)]
-    for ed_str, oper in results["operations"].items():
-        operations_list[results["phase"][ed_str]].append(oper)
+    # Sort by digraph layer, so that the operations of a phase are in assembly order
+    for ed_str in sorted(results["operations"], key=lambda e: int(e[0].split("_")[0])):
+        operations_list[results["phase"][ed_str]].append(results["operations"][ed_str])
 
     return results, operations_list
 
@@ -495,6 +495,12 @@ def run_mip(
 
     results = results_in_ascending_order(results)
     results["objective"] = model.getObjVal()
+    # The two terms of the objective: engineering cost (sum of digraph_weights)
+    # and time cost (equal_effect_factor * alpha)
+    results["digraph_weights"] = {
+        edge: assem_digr.edges[edge]["edge_weight"] for edge in results["operations"]
+    }
+    results["equal_effect_factor"] = equal_effect_factor
     # Solver termination: "optimal" means proven to optimality; anything else
     # (gaplimit/timelimit/…) means the objective is only an incumbent, so it may
     # be *beaten* by an exactly-solved subgraph. Callers that use this value as a

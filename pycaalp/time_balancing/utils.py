@@ -5,8 +5,10 @@ def results_in_ascending_order(results: dict) -> dict:
     Per-phase dicts have integer keys; per-operation dicts have tuple keys.
     Using key types avoids the ambiguity that arises when num_phases == num_operations.
     """
-    ascending_digraph_edges = list(results["operations"].keys())[::-1]
-    ascending_phases = list(results["operations_per_phase"].keys())[::-1]
+    ascending_digraph_edges = sorted(
+        results["operations"], key=lambda edge: int(edge[0].split("_")[0])
+    )
+    ascending_phases = sorted(results["operations_per_phase"])
     new_results = {}
     for res_key, vals in results.items():
         new_results[res_key] = {}
