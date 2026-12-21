@@ -1,7 +1,6 @@
 """Operations to measure assembly digraph paths"""
 
 from itertools import islice
-from loguru import logger
 import networkx as nx
 
 
@@ -138,37 +137,34 @@ def set_blended_weights(
 
 
 def compute_cumulative_operation_time(digraph, time_weights):
-    """Compute cumulative operation time for each node in the digraph via forward DP.
+    """Compute the time of the joints already assembled at each node of the digraph.
 
-    Each node encodes a specific assembly cutset, so the set of assembled joints is
-    fixed per node — cumulative time is path-independent.
+    Every node stores its state, the set of joints already assembled, in the node
+    attribute "joints" (set by ``AssemblyDigraph.create_assembly_digraph``). Each
+    joint has one fixed time, so the time done at a node is the sum of the times
+    of its joints, whatever sequence led to it.
 
     Args:
-        digraph: nx.DiGraph with 'operation' attribute on edges.
+        digraph: nx.DiGraph whose nodes have the "joints" attribute.
         time_weights: dict mapping operation tuple -> normalized time (from main graph).
 
     Returns:
         dict: mapping node_id -> cumulative_time
+
+    Raises:
+        ValueError: if a node has no "joints" attribute, e.g. a digraph saved
+            before the attribute existed; build the digraph again.
     """
-    cum_time = {"0_1": 0.0}
-
-    for node in nx.topological_sort(digraph):
-        if node not in cum_time:
-            cum_time[node] = 0.0
-
-        for u, v, data in digraph.out_edges(node, data=True):
-            operation = data.get("operation")
-            if operation:
-                op_time = time_weights.get(operation, 0.0)
-                cum_time[v] = cum_time[u] + op_time
-            else:
-                logger.warning(
-                    f"Edge ({u}, {v}) has no 'operation' attribute — time skipped"
-                )
-                if v not in cum_time:
-                    cum_time[v] = cum_time[u]
-
-    return cum_time
+    missing = [node for node, joints in digraph.nodes(data="joints") if joints is None]
+    if missing:
+        raise ValueError(
+            f"{len(missing)} digraph nodes have no 'joints' attribute (e.g. "
+            f"{missing[0]!r}); build the assembly digraph again."
+        )
+    return {
+        node: sum(time_weights.get(joint, 0.0) for joint in joints)
+        for node, joints in digraph.nodes(data="joints")
+    }
 
 
 def compute_phase_boundary_crossing(digraph, time_weights, num_phases=3):

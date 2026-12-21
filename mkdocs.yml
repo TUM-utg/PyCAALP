@@ -1,0 +1,92 @@
+site_name: PyCAALP
+site_description: >-
+  Computer-Aided Assembly Line Planning: joint assembly sequence and
+  production line planning with graphs and mixed-integer programming.
+site_url: https://tum-utg.github.io/PyCAALP/
+repo_url: https://github.com/TUM-utg/PyCAALP
+repo_name: TUM-utg/PyCAALP
+edit_uri: edit/main/docs/
+copyright: Copyright &copy; 2025 Chair of Metal Forming and Casting (UTG), TUM
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: blue
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: blue
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Examples: examples.md
+  - Guide:
+      - Extending PyCAALP: guide/extending.md
+      - Contributing: contributing.md
+  - API reference:
+      - Planning: api/planning.md
+      - Assembly digraph: api/digraph.md
+      - Collision check: api/collision.md
+      - DoF matrices from STL files: api/dfm-generator.md
+      - MIP and edge reduction: api/mip.md
+      - Plots: api/plots.md
+  - Changelog: changelog.md
+  - Citing: citing.md
+
+# The guide, examples, changelog and contributing pages include the Markdown
+# files of the repository; docs/hooks.py fixes their links for the site.
+hooks:
+  - docs/hooks.py
+exclude_docs: |
+  hooks.py
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.arithmatex:
+      generic: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+
+extra_javascript:
+  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: ["."]
+          options:
+            docstring_style: google
+            docstring_options:
+              warn_missing_types: false
+            show_source: false
+            show_root_heading: true
+            show_root_full_path: false
+            heading_level: 2
+            members_order: source
+            separate_signature: true
+            show_signature_annotations: true
+            merge_init_into_class: true
+            filters: ["!^_"]

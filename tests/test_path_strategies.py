@@ -40,6 +40,8 @@ EXPECTED_RESULT_KEYS = {
     "absolute_time_per_phase",
     "alpha",
     "objective",
+    "digraph_weights",
+    "equal_effect_factor",
 }
 
 
