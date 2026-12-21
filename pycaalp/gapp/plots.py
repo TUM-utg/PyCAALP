@@ -65,7 +65,7 @@ def plot_edge_attributes_w_table(
     edge_short_names = {}
     edge_original_names = nx.get_edge_attributes(graph, "name")
     for joint, original_eges_names in edge_original_names.items():
-        edge_short_names[joint] = f"J{original_eges_names.replace("joint","")}"
+        edge_short_names[joint] = f"J{original_eges_names.replace('joint', '')}"
     # For table representation case
     sort_edge_names_indices = sort_name_ind(list(edge_short_names.values()))
 
@@ -107,7 +107,7 @@ def plot_edge_attributes_w_table(
             color="w", weight="bold", size="x-large", style="italic"
         )
 
-    plot_fname = f"{part_name.replace(" ", "")}_edge_attributes.{save_format}"
+    plot_fname = f"{part_name.replace(' ', '')}_edge_attributes.{save_format}"
     if plot_dir:
         if not os.path.exists(plot_dir):
             os.makedirs(plot_dir)
@@ -181,7 +181,7 @@ def plot_node_attributes_w_table(
             color="w", weight="bold", size="x-large", style="italic"
         )
 
-    plot_fname = f"{part_name.replace(" ", "")}_node_attributes.{save_format}"
+    plot_fname = f"{part_name.replace(' ', '')}_node_attributes.{save_format}"
     if plot_dir:
         if not os.path.exists(plot_dir):
             os.makedirs(plot_dir)
@@ -219,7 +219,14 @@ STATION_COLORS = [
     "#6a4ce2",  # violet
     "#ec4647",  # red
 ]
-STATION_STYLES = ["solid", "solid", "solid", (0, (6, 2)), (0, (2, 2)), (0, (6, 2, 2, 2))]
+STATION_STYLES = [
+    "solid",
+    "solid",
+    "solid",
+    (0, (6, 2)),
+    (0, (2, 2)),
+    (0, (6, 2, 2, 2)),
+]
 TEXT = "#191919"
 TEXT_SECONDARY = "#666666"
 NOT_YET = "#d9d9d9"
@@ -241,11 +248,15 @@ def _plan_steps(graph, best_path):
     steps = []
     for station, operations in enumerate(best_path):
         for part_a, part_b in operations:
-            steps.append({
-                "step": len(steps) + 1, "station": station, "parts": (part_a, part_b),
-                "name": graph.edges[part_a, part_b]["name"],
-                "time": graph.edges[part_a, part_b]["absolute_time"],
-            })
+            steps.append(
+                {
+                    "step": len(steps) + 1,
+                    "station": station,
+                    "parts": (part_a, part_b),
+                    "name": graph.edges[part_a, part_b]["name"],
+                    "time": graph.edges[part_a, part_b]["absolute_time"],
+                }
+            )
     return steps
 
 
@@ -264,26 +275,45 @@ def _layout_aspect(pos):
     return float(np.clip(width / height, 0.5, 2.0))
 
 
-def _draw_joint(ax, pos, parts, style, lw=3, label=None, label_ec=None, fontsize=9,
-                outline=False):
+def _draw_joint(
+    ax, pos, parts, style, lw=3, label=None, label_ec=None, fontsize=9, outline=False
+):
     (xa, ya), (xb, yb) = pos[parts[0]], pos[parts[1]]
-    effects = [patheffects.Stroke(linewidth=lw + 3, foreground=TEXT),
-               patheffects.Normal()] if outline else None
-    ax.plot([xa, xb], [ya, yb], lw=lw, solid_capstyle="round", zorder=1.5 if outline else 1,
-            path_effects=effects, **style)
+    effects = (
+        [patheffects.Stroke(linewidth=lw + 3, foreground=TEXT), patheffects.Normal()]
+        if outline
+        else None
+    )
+    ax.plot(
+        [xa, xb],
+        [ya, yb],
+        lw=lw,
+        solid_capstyle="round",
+        zorder=1.5 if outline else 1,
+        path_effects=effects,
+        **style,
+    )
     if label is not None:
         ax.annotate(
-            label, ((xa + xb) / 2, (ya + yb) / 2), ha="center", va="center",
-            fontsize=fontsize, color=TEXT, zorder=3,
-            bbox={"boxstyle": "circle,pad=0.3", "fc": "white", "ec": label_ec, "lw": 1.5},
+            label,
+            ((xa + xb) / 2, (ya + yb) / 2),
+            ha="center",
+            va="center",
+            fontsize=fontsize,
+            color=TEXT,
+            zorder=3,
+            bbox={
+                "boxstyle": "circle,pad=0.3",
+                "fc": "white",
+                "ec": label_ec,
+                "lw": 1.5,
+            },
         )
 
 
 def _free_direction(pos, part, neighbors):
     """Unit vector into the widest angular gap between the part's joints."""
-    angles = sorted(
-        np.arctan2(*(pos[n] - pos[part])[::-1]) for n in neighbors
-    )
+    angles = sorted(np.arctan2(*(pos[n] - pos[part])[::-1]) for n in neighbors)
     if not angles:
         return np.array([0.0, 1.0])
     gaps = np.diff(angles + [angles[0] + 2 * np.pi])
@@ -296,9 +326,15 @@ def _draw_parts(ax, graph, pos, placed=None, names=True, size=60):
     """Parts as circles: filled if placed (or always, if placed is None)."""
     for part, (x, y) in pos.items():
         filled = placed is None or part in placed
-        ax.scatter([x], [y], s=size, zorder=2, linewidths=1.2,
-                   c="white" if placed is None or not filled else TEXT,
-                   edgecolors=TEXT if filled else NOT_YET)
+        ax.scatter(
+            [x],
+            [y],
+            s=size,
+            zorder=2,
+            linewidths=1.2,
+            c="white" if placed is None or not filled else TEXT,
+            edgecolors=TEXT if filled else NOT_YET,
+        )
     if not names:
         return
     # Part names on the side away from the part's joints, with a white outline
@@ -306,10 +342,16 @@ def _draw_parts(ax, graph, pos, placed=None, names=True, size=60):
     for part, (x, y) in pos.items():
         away = _free_direction(pos, part, graph[part])
         ax.annotate(
-            part, (x, y), xytext=tuple(10 * away), textcoords="offset points",
+            part,
+            (x, y),
+            xytext=tuple(10 * away),
+            textcoords="offset points",
             ha="left" if away[0] > 0.3 else "right" if away[0] < -0.3 else "center",
             va="bottom" if away[1] > 0.3 else "top" if away[1] < -0.3 else "center",
-            fontsize=8, color=TEXT_SECONDARY, zorder=4, path_effects=halo,
+            fontsize=8,
+            color=TEXT_SECONDARY,
+            zorder=4,
+            path_effects=halo,
         )
 
 
@@ -317,11 +359,16 @@ def _station_handles(steps, num_stations):
     handles = []
     for station in range(num_stations):
         joints = [s for s in steps if s["station"] == station]
-        handles.append(plt.Line2D(
-            [], [], lw=3, **_station_style(station),
-            label=f"Station {station + 1}: {len(joints)} joints, "
-                  f"time {sum(s['time'] for s in joints):g}",
-        ))
+        handles.append(
+            plt.Line2D(
+                [],
+                [],
+                lw=3,
+                **_station_style(station),
+                label=f"Station {station + 1}: {len(joints)} joints, "
+                f"time {sum(s['time'] for s in joints):g}",
+            )
+        )
     return handles
 
 
@@ -359,15 +406,30 @@ def plot_plan(assembly_digraph, best_path, file=None, title=None):
         if frozenset((part_a, part_b)) not in planned:
             _draw_joint(ax, pos, (part_a, part_b), {"color": NOT_YET}, lw=1.5)
     for s in steps:
-        _draw_joint(ax, pos, s["parts"], _station_style(s["station"]),
-                    label=str(s["step"]), label_ec=STATION_COLORS[s["station"]])
+        _draw_joint(
+            ax,
+            pos,
+            s["parts"],
+            _station_style(s["station"]),
+            label=str(s["step"]),
+            label_ec=STATION_COLORS[s["station"]],
+        )
     _draw_parts(ax, graph, pos)
 
-    fig.legend(handles=_station_handles(steps, len(best_path)),
-               loc="outside lower center", ncol=1, frameon=False, labelcolor=TEXT,
-               fontsize=9)
-    ax.set_title(title or f"Assembly plan on {len(best_path)} stations "
-                          "(numbers: assembly step)", color=TEXT, fontsize=11)
+    fig.legend(
+        handles=_station_handles(steps, len(best_path)),
+        loc="outside lower center",
+        ncol=1,
+        frameon=False,
+        labelcolor=TEXT,
+        fontsize=9,
+    )
+    ax.set_title(
+        title
+        or f"Assembly plan on {len(best_path)} stations " "(numbers: assembly step)",
+        color=TEXT,
+        fontsize=11,
+    )
     _finish(ax)
     if file:
         fig.savefig(file, dpi=150)
@@ -386,9 +448,17 @@ def _draw_state(ax, graph, pos, steps, upto, names, fontsize):
         _draw_joint(ax, pos, s["parts"], _station_style(s["station"]), lw=2.5)
     if done:
         current = done[-1]
-        _draw_joint(ax, pos, current["parts"], _station_style(current["station"]),
-                    lw=4.5, outline=True)
-    _draw_parts(ax, graph, pos, placed=placed, names=names, size=30 if not names else 60)
+        _draw_joint(
+            ax,
+            pos,
+            current["parts"],
+            _station_style(current["station"]),
+            lw=4.5,
+            outline=True,
+        )
+    _draw_parts(
+        ax, graph, pos, placed=placed, names=names, size=30 if not names else 60
+    )
     _finish(ax)
 
 
@@ -421,15 +491,21 @@ def plot_sequence(assembly_digraph, best_path, file=None, ncols=5, names=False):
     handles = _station_handles(steps, len(best_path))
 
     def panel_title(s):
-        return (f"{s['step']}. {s['name']}, station {s['station'] + 1}")
+        return f"{s['step']}. {s['name']}, station {s['station'] + 1}"
 
     if file is not None and str(file).lower().endswith(".gif"):
         from matplotlib.animation import FuncAnimation, PillowWriter
 
         fig, ax = plt.subplots(figsize=(4 + 5 * aspect, 8))
         fig.subplots_adjust(left=0.02, right=0.98, top=0.93, bottom=0.14)
-        fig.legend(handles=handles, loc="lower center", ncol=1, frameon=False,
-                   labelcolor=TEXT, fontsize=9)
+        fig.legend(
+            handles=handles,
+            loc="lower center",
+            ncol=1,
+            frameon=False,
+            labelcolor=TEXT,
+            fontsize=9,
+        )
 
         def frame(i):
             ax.clear()
@@ -443,9 +519,11 @@ def plot_sequence(assembly_digraph, best_path, file=None, ncols=5, names=False):
     nrows = -(-len(steps) // ncols)
     panel = 2.6
     fig, axes = plt.subplots(
-        nrows, ncols,
+        nrows,
+        ncols,
         figsize=(max(10, ncols * panel * min(aspect, 1.2)), nrows * panel + 0.8),
-        layout="constrained", squeeze=False,
+        layout="constrained",
+        squeeze=False,
     )
     for i, ax in enumerate(axes.flat):
         if i >= len(steps):
@@ -453,11 +531,20 @@ def plot_sequence(assembly_digraph, best_path, file=None, ncols=5, names=False):
             continue
         _draw_state(ax, graph, pos, steps, i + 1, names=names, fontsize=7)
         ax.set_title(panel_title(steps[i]), color=TEXT, fontsize=9)
-    fig.legend(handles=handles, loc="outside lower center",
-               ncol=min(len(best_path), 3), frameon=False, labelcolor=TEXT, fontsize=9)
-    fig.suptitle("Assembly sequence step by step (filled: parts in place, "
-                 "outlined: the new joint)",
-                 color=TEXT, fontsize=11)
+    fig.legend(
+        handles=handles,
+        loc="outside lower center",
+        ncol=min(len(best_path), 3),
+        frameon=False,
+        labelcolor=TEXT,
+        fontsize=9,
+    )
+    fig.suptitle(
+        "Assembly sequence step by step (filled: parts in place, "
+        "outlined: the new joint)",
+        color=TEXT,
+        fontsize=11,
+    )
     if file:
         fig.savefig(file, dpi=150)
     return fig
