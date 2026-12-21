@@ -1,0 +1,44 @@
+cff-version: 1.2.0
+message: "If you use PyCAALP, please cite the article below."
+type: software
+title: "PyCAALP: Computer-Aided Assembly Line Planning"
+abstract: >-
+  Joint assembly sequence and production line planning with graphs and
+  mixed-integer programming.
+version: 1.1.0
+license: MIT
+repository-code: "https://github.com/TUM-utg/PyCAALP"
+keywords:
+  - assembly sequence planning
+  - assembly line balancing
+  - mixed-integer programming
+  - graph
+authors:
+  - family-names: Demetriades
+    given-names: Marios
+  - family-names: Zhang
+    given-names: Zichen
+preferred-citation:
+  type: article
+  title: "A unified framework for automated assembly sequence and production line planning using graph-based optimization"
+  authors:
+    - family-names: Hartmann
+      given-names: Christoph
+    - family-names: Demetriades
+      given-names: Marios
+    - family-names: Prüfer
+      given-names: Kevin
+    - family-names: Zhang
+      given-names: Zichen
+    - family-names: Spindler
+      given-names: Klaus
+    - family-names: Weltge
+      given-names: Stefan
+  journal: "Journal of Manufacturing Systems"
+  volume: 89
+  start: 540
+  end: 553
+  year: 2026
+  issn: "0278-6125"
+  doi: "10.1016/j.jmsy.2026.09.019"
+  url: "https://www.sciencedirect.com/science/article/pii/S027861252600258X"
