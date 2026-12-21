@@ -113,7 +113,7 @@ def plot_edge_attributes_w_table(
             os.makedirs(plot_dir)
         plot_fname = os.path.join(plot_dir, plot_fname)
 
-    plt.savefig(plot_fname, format=save_format, bbox_inches="tight")
+    plt.savefig(plot_fname, format=save_format, bbox_inches="tight", dpi=200)
     plt.close()
 
 
@@ -147,7 +147,7 @@ def plot_node_attributes_w_table(
         node_color=[TUM_BLUE],
         edge_color="black",
         font_size=4,
-        node_size=250,
+        node_size=380,
     )
 
     # Draw node labels (weights)
@@ -155,7 +155,7 @@ def plot_node_attributes_w_table(
     for i, part in enumerate(list(graph.nodes())):
         node_short_names[part] = f"P{i+1}"
     nx.draw_networkx_labels(
-        graph, pos, node_short_names, font_size=8, font_weight="bold", font_color="w"
+        graph, pos, node_short_names, font_size=7, font_weight="bold", font_color="w"
     )
     mass_label = list(nx.get_node_attributes(graph, "weight").values())
     handling_label = list(nx.get_node_attributes(graph, "absolute_handling").values())
@@ -187,7 +187,7 @@ def plot_node_attributes_w_table(
             os.makedirs(plot_dir)
         plot_fname = os.path.join(plot_dir, plot_fname)
 
-    plt.savefig(plot_fname, format=save_format, bbox_inches="tight")
+    plt.savefig(plot_fname, format=save_format, bbox_inches="tight", dpi=200)
     plt.close()
 
 

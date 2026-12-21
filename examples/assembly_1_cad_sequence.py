@@ -3,9 +3,9 @@
 The plan is the one of run_assembly_1.py (3 stations, lambda 0.5, mu_tech 1,
 full MIP), here with the collision check: data/assembly_1/assembly_1_dfm.json
 was made from the STL files in data/assembly_1/stl with
-`regenerate_dfm_json` (see EXTENDING.md). Assembly 1 is a chain (each part is
-joined to the others at one joint), so the check keeps every sequence and the
-plan is the same as without it; the free directions of the file give the
+`regenerate_dfm_json` (see EXTENDING.md). Assembly 1 is a tree (its joints form
+no loop, so each new part has one joint to the parts in place), so the check
+keeps every sequence and the plan is the same as without it; the free directions of the file give the
 direction in which each part moves in. The product is seen from above, with
 P1 on the left. It needs the optional STL tools: pip install "pycaalp[stl]".
 

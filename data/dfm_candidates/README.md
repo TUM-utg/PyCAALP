@@ -77,7 +77,7 @@ Both `_depth` files also include a generator fix. A joint axis is now kept as a 
 | Assembly 1, `assembly_1_dfm_shrink.json` (same settings) | 343 nodes, 1,105 edges | same | 0.8991 |
 | Assembly 1, `assembly_1_dfm_depth.json` | infeasible (joints 6 and 8 have no free direction) | | |
 
-Assembly 1 is a chain: 14 parts, 13 joints, no loop. Each new part joins the placed parts through one joint, so the check can only remove a sequence when a joint has no free direction at all. Once every joint has one, the digraph is the same as without the check.
+Assembly 1 is a tree: 14 parts, 13 joints, no loop. Each new part joins the placed parts through one joint, so the check can only remove a sequence when a joint has no free direction at all. Once every joint has one, the digraph is the same as without the check.
 
 Edge by edge, the two Assembly 2 digraphs are identical: the same nodes with the same assembled joints, the same edges, and the same operation and weight on every edge.
 

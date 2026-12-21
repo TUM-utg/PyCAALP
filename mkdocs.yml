@@ -34,6 +34,7 @@ nav:
   - Home: index.md
   - Getting started: getting-started.md
   - Examples: examples.md
+  - Assemblies: assemblies.md
   - Guide:
       - Extending PyCAALP: guide/extending.md
       - Contributing: contributing.md
