@@ -28,7 +28,7 @@ class DOFMatrixGenerator:
 
         # How an FCL contact is confirmed as a real overlap:
         # "penetration": FCL's penetration depth (default, no mesh boolean needed)
-        # "volume": MeshLib intersection volume (the method used for assembly_2_dfm.json)
+        # "volume": MeshLib intersection volume (the method used for the DFM file of the JMS paper)
         self.overlap_measure = "penetration"
         # A contact counts as overlap only if it is deeper than the overlap the two
         # parts already have in their assembled position plus this tolerance (mm).
