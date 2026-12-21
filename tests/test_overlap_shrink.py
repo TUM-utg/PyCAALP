@@ -2,8 +2,8 @@
 
 A pin and a hole (or an open tube) of the same diameter, with different
 numbers of sides, so that their triangles cross where the round surfaces
-touch; and two blocks face to face. "depth" is the generator's default test,
-"shrink" the one with the chord-error band (``--overlap shrink``).
+touch; and two blocks face to face. "shrink" is the generator's default test
+(with the chord-error band), "depth" the earlier one (``--overlap depth``).
 """
 
 import numpy as np

@@ -392,6 +392,17 @@ def frames_from_meshes(parts_json: dict, stl_dir) -> dict:
     return source
 
 
+def _run(tasks, workers):
+    """Results of joint_matrices, in the order they are done."""
+    if workers == 1:  # in this process, e.g. for debugging and tests
+        yield from map(joint_matrices, tasks)
+        return
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(joint_matrices, task) for task in tasks]
+        for future in as_completed(futures):
+            yield future.result()
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("dfm_json", help="existing DFM JSON (parts and frames), or"
@@ -405,7 +416,8 @@ def main(argv=None):
     parser.add_argument("--directions", type=int, default=N_DIRECTIONS,
                         help="number of world directions for the free-direction"
                         " lists (0: matrices only)")
-    parser.add_argument("--workers", type=int, default=os.cpu_count())
+    parser.add_argument("--workers", type=int, default=os.cpu_count(),
+                        help="processes for the joints (1: no process pool)")
     parser.add_argument("--joints", nargs="*", help="only these joints")
     opts = parser.parse_args(argv)
 
@@ -455,29 +467,26 @@ def main(argv=None):
         print(f"{len(directions)} directions: {opts.directions} on the sphere"
               f" and {len(directions) - opts.directions} joint axes", flush=True)
 
-    with ProcessPoolExecutor(max_workers=opts.workers) as pool:
-        futures = [pool.submit(joint_matrices, task) for task in tasks]
-        for future in as_completed(futures):
-            (name, dfm_p, dfm_q, free_p, free_q, rest, secs, band,
-             fallback) = future.result()
-            part_p, part_q = source[name]["dfm"].keys()
-            output[name]["dfm"] = {part_p: dfm_p.tolist(), part_q: dfm_q.tolist()}
-            if band is not None:
-                output[name]["overlap_band"] = round(band, 4)
-                if fallback:
-                    output[name]["overlap_fallback"] = True
-            if free_p is not None:
-                output[name]["free_directions"] = {part_p: free_p, part_q: free_q}
-            print(
-                f"{name}: {part_p} T+ {dfm_p[:, 0].tolist()} T- {dfm_p[:, 1].tolist()}"
-                f" R+ {dfm_p[:, 2].tolist()} R- {dfm_p[:, 3].tolist()}"
-                + (f" | free directions {len(free_p)}/{len(directions)}"
-                   if free_p is not None else "")
-                + (f" | band {band:.3f} mm" if band is not None else "")
-                + (" (depth rule: shrunk parts overlap)" if fallback else "")
-                + f" | assembled overlap {rest:.3f} mm | {secs:.0f} s",
-                flush=True,
-            )
+    for (name, dfm_p, dfm_q, free_p, free_q, rest, secs, band,
+         fallback) in _run(tasks, opts.workers):
+        part_p, part_q = source[name]["dfm"].keys()
+        output[name]["dfm"] = {part_p: dfm_p.tolist(), part_q: dfm_q.tolist()}
+        if band is not None:
+            output[name]["overlap_band"] = round(band, 4)
+            if fallback:
+                output[name]["overlap_fallback"] = True
+        if free_p is not None:
+            output[name]["free_directions"] = {part_p: free_p, part_q: free_q}
+        print(
+            f"{name}: {part_p} T+ {dfm_p[:, 0].tolist()} T- {dfm_p[:, 1].tolist()}"
+            f" R+ {dfm_p[:, 2].tolist()} R- {dfm_p[:, 3].tolist()}"
+            + (f" | free directions {len(free_p)}/{len(directions)}"
+               if free_p is not None else "")
+            + (f" | band {band:.3f} mm" if band is not None else "")
+            + (" (depth rule: shrunk parts overlap)" if fallback else "")
+            + f" | assembled overlap {rest:.3f} mm | {secs:.0f} s",
+            flush=True,
+        )
 
     if directions is not None:
         output["directions"] = np.round(directions, 9).tolist()

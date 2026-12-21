@@ -314,7 +314,7 @@ class DOFMatrixGenerator:
                 moved_model1.rotate_vector(
                     orientation_vector,
                     self.rotational_angles[j],
-                    original_point,
+                    point=original_point,
                     inplace=True,
                 )
                 if (
@@ -335,7 +335,7 @@ class DOFMatrixGenerator:
                 moved_model1.rotate_vector(
                     orientation_vector,
                     -self.rotational_angles[j],
-                    original_point,
+                    point=original_point,
                     inplace=True,
                 )
                 if (

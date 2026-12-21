@@ -235,3 +235,83 @@ def test_assembly_2_p12_has_free_directions_around_up():
     assert free.sum() > 50
     mean = dirs[free].mean(axis=0)
     assert mean[2] / np.linalg.norm(mean) > 0.8  # within about 35 degrees of +z
+
+
+# --- all three methods on P12 of Assembly 2 ----------------------------------
+
+from pycaalp.gapp.freedom_matrices import complete_collision_check  # noqa: E402
+
+P12, J12_PARTNER, J13_PARTNER = "1769115X", "1769143X", "1885921X"
+
+
+@pytest.fixture(scope="module")
+def assembly_2_graphs():
+    return {
+        method: AssemblyDigraph(
+            file_name="data/assembly_2/assembly_2_parts.json",
+            dfm_file=DFM_2,
+            collision_method=method,
+            log_format="ERROR",
+        ).graph
+        for method in ("directions", "jms", "notes")
+    }
+
+
+@pytest.mark.parametrize(
+    "method, through_j12, through_j13",
+    [
+        ("directions", False, False),  # a common free direction exists
+        ("jms", False, True),  # the paper's check: depends on the reference joint
+        ("notes", True, True),  # counting directions rejects P12 (see the notes)
+    ],
+)
+def test_p12_with_both_neighbors_placed(assembly_2_graphs, method, through_j12,
+                                        through_j13):
+    graph = assembly_2_graphs[method]
+    placed = graph.edge_subgraph([(J12_PARTNER, J13_PARTNER)])
+    assert complete_collision_check(
+        graph, placed, (P12, J12_PARTNER), P12, method=method
+    ) is through_j12
+    assert complete_collision_check(
+        graph, placed, (P12, J13_PARTNER), P12, method=method
+    ) is through_j13
+
+
+@pytest.mark.parametrize("method", ["directions", "jms", "notes"])
+def test_p12_with_one_neighbor_placed_is_possible(assembly_2_graphs, method):
+    graph = assembly_2_graphs[method]
+    placed = graph.edge_subgraph([(J12_PARTNER, "1769119X")])
+    assert not complete_collision_check(
+        graph, placed, (P12, J12_PARTNER), P12, method=method
+    )
+
+
+# --- Assembly 1 with its DFM file --------------------------------------------
+
+ASSEMBLY_1 = "data/assembly_1/assembly_1_2_tech_parts.json"
+
+
+def test_assembly_1_chain_keeps_every_sequence():
+    """Assembly 1 is a chain and every joint has a free direction, so the
+    check removes nothing."""
+    plain = AssemblyDigraph(file_name=ASSEMBLY_1, log_format="ERROR")
+    plain.compute_assembly_digraph_complete()
+    checked = AssemblyDigraph(
+        file_name=ASSEMBLY_1,
+        dfm_file="data/assembly_1/assembly_1_dfm.json",
+        log_format="ERROR",
+    )
+    checked.compute_assembly_digraph_complete()
+    assert set(checked.assembly_digraph.edges) == set(plain.assembly_digraph.edges)
+
+
+def test_no_free_direction_at_a_joint_means_no_sequence():
+    """With the depth rule, joints 6 and 8 of Assembly 1 have no free
+    direction, so no complete sequence exists."""
+    digraph = AssemblyDigraph(
+        file_name=ASSEMBLY_1,
+        dfm_file="data/dfm_candidates/assembly_1_dfm_depth.json",
+        log_format="ERROR",
+    )
+    with pytest.raises(ValueError, match="No feasible assembly sequence"):
+        digraph.compute_assembly_digraph_complete()
